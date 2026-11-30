@@ -422,7 +422,21 @@ body { min-height:100dvh; box-sizing:border-box; }
 #rc-placement-demo[data-gesture="true"] .rc-tools .rc-menu-panel { top: auto; bottom: 0; left: auto; right: calc(100% + 8px); }
 #rc-placement-demo[data-gesture="true"] .rc-joysticks { left: 18px; right: auto; bottom: 58px; }
 #rc-placement-demo .rc-brand { color: inherit; text-decoration: none; }
-#rc-placement-demo a.rc-brand[href]:hover .rc-logo { background: var(--rc-green); color: var(--rc-panel); }
+#rc-placement-demo .rc-wordmark > span { display: inline-block; }
+#rc-placement-demo .rc-brand[href]:is(:hover, :focus-visible, :active) .rc-wordmark > span {
+  animation: rc-letter-hop 320ms ease-out calc(var(--i) * 32ms) both;
+}
+@keyframes rc-letter-hop {
+  from { color: var(--rc-text); transform: translateY(0); }
+  45% { color: var(--rc-green); transform: translateY(-3px); }
+  to { color: var(--rc-green); transform: translateY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  #rc-placement-demo .rc-brand[href]:is(:hover, :focus-visible, :active) .rc-wordmark > span {
+    animation: none;
+    color: var(--rc-green);
+  }
+}
 #rc-placement-demo .rc-gesture-card { position: absolute; left: 18px; top: 17px; z-index: 6; width: 216px; padding: 10px; display: grid; gap: 7px; background: var(--rc-panel); border: 1px solid var(--rc-line); border-radius: 13px; box-shadow: 0 8px 30px #1736230a; }
 #rc-placement-demo .rc-gesture-card video { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; transform: scaleX(-1); border-radius: 8px; background: var(--rc-bg); }
 #rc-placement-demo .rc-gesture-modes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; padding: 3px; border-radius: 9px; background: var(--rc-bg); }
