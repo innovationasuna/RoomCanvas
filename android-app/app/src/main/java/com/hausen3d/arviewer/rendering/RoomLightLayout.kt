@@ -44,7 +44,7 @@ data class NamedRoomBounds(
     val entityId: Int? = null
 )
 
-enum class RoomLightKind { CEILING, WINDOW }
+enum class RoomLightKind { CEILING, CEILING_BOUNCE, WINDOW }
 
 data class RoomLightSpec(
     val kind: RoomLightKind,
@@ -60,6 +60,14 @@ object RoomLightLayout {
     const val CEILING_WATTS = 65f
     const val CEILING_TEMPERATURE_K = 4700f
     const val CEILING_DROP_M = 0.30f
+    const val CEILING_BOUNCE_WATTS = 28f
+    const val CEILING_BOUNCE_EXTRA_DROP_M = 1.20f
+    const val CEILING_BOUNCE_WINDOW_SHIFT = 0.20f
+    const val CEILING_BOUNCE_TEMPERATURE_K = 6500f
+    const val CEILING_CORNER_BOUNCE_WATTS = 18f
+    const val CEILING_CORNER_BOUNCE_INSET_M = 0.45f
+    const val CEILING_CORNER_BOUNCE_SPAN = 0.80f
+    const val CEILING_CORNER_BOUNCE_MIN_HALF_WIDTH_M = 1.50f
     const val WINDOW_WATTS = 220f
     const val WINDOW_TEMPERATURE_K = 6500f
     const val WINDOW_INSET_M = 0.08f
@@ -109,6 +117,7 @@ object RoomLightLayout {
         }.map { it.bounds }.reduceOrNull(RoomBounds::union) ?: fallback
     }
 
+    /** [maxLocalLights] 限制直射主灯；近窗可额外有中央补光，宽窗两端再各有一盏角落补光。 */
     fun plan(room: RoomBounds, parts: List<NamedRoomBounds>, maxLocalLights: Int = 4): List<RoomLightSpec> {
         if (maxLocalLights <= 0) return emptyList()
         val falloff = (room.diagonal * LIGHT_FALLOFF_MULTIPLIER).coerceAtLeast(1f)
@@ -170,6 +179,76 @@ object RoomLightLayout {
         }
 
         val ceilingBudget = if (windowLights.isEmpty()) maxLocalLights else maxLocalLights - 1
-        return (ceilingLights.take(ceilingBudget) + windowLights).take(maxLocalLights)
+        val directLights = (ceilingLights.take(ceilingBudget) + windowLights).take(maxLocalLights)
+        val window = directLights.firstOrNull { it.kind == RoomLightKind.WINDOW }
+        val nearWindowLamp = if (window != null && parts.any { linearFixture.matches(it.name) }) {
+            directLights.filter { it.kind == RoomLightKind.CEILING }.minByOrNull { lamp ->
+                val dx = lamp.position.x - window.position.x
+                val dz = lamp.position.z - window.position.z
+                dx * dx + dz * dz
+            }
+        } else {
+            null
+        }
+        val centralBounce = nearWindowLamp?.let { lamp ->
+            lamp.copy(
+                kind = RoomLightKind.CEILING_BOUNCE,
+                position = Vec3(
+                    lamp.position.x + (window!!.position.x - lamp.position.x) *
+                        CEILING_BOUNCE_WINDOW_SHIFT,
+                    lamp.position.y - CEILING_BOUNCE_EXTRA_DROP_M,
+                    lamp.position.z + (window.position.z - lamp.position.z) *
+                        CEILING_BOUNCE_WINDOW_SHIFT
+                ),
+                direction = Vec3(0f, 1f, 0f),
+                watts = CEILING_BOUNCE_WATTS,
+                temperatureKelvin = CEILING_BOUNCE_TEMPERATURE_K
+            )
+        }
+        val windowBounds = window?.let { selected ->
+            windowGroups.getOrNull(windowLights.indexOf(selected))?.second
+        }
+        val cornerBounces = if (nearWindowLamp != null && window != null && windowBounds != null) {
+            windowCornerBounces(nearWindowLamp, window, windowBounds)
+        } else {
+            emptyList()
+        }
+        return directLights + listOfNotNull(centralBounce) + cornerBounces
+    }
+
+    private fun windowCornerBounces(
+        lamp: RoomLightSpec,
+        window: RoomLightSpec,
+        bounds: RoomBounds
+    ): List<RoomLightSpec> {
+        val direction = window.direction ?: return emptyList()
+        val inwardLength = sqrt(direction.x * direction.x + direction.z * direction.z)
+        if (inwardLength < 1e-6f) return emptyList()
+        val inwardX = direction.x / inwardLength
+        val inwardZ = direction.z / inwardLength
+        val tangentX = -inwardZ
+        val tangentZ = inwardX
+        val halfWidth = (
+            (bounds.max.x - bounds.min.x) * kotlin.math.abs(tangentX) +
+                (bounds.max.z - bounds.min.z) * kotlin.math.abs(tangentZ)
+            ) * 0.5f
+        if (halfWidth < CEILING_CORNER_BOUNCE_MIN_HALF_WIDTH_M) return emptyList()
+
+        val center = bounds.center
+        return listOf(-1f, 1f).map { side ->
+            val along = side * halfWidth * CEILING_CORNER_BOUNCE_SPAN
+            RoomLightSpec(
+                kind = RoomLightKind.CEILING_BOUNCE,
+                position = Vec3(
+                    center.x + inwardX * CEILING_CORNER_BOUNCE_INSET_M + tangentX * along,
+                    lamp.position.y - CEILING_BOUNCE_EXTRA_DROP_M,
+                    center.z + inwardZ * CEILING_CORNER_BOUNCE_INSET_M + tangentZ * along
+                ),
+                direction = Vec3(0f, 1f, 0f),
+                watts = CEILING_CORNER_BOUNCE_WATTS,
+                temperatureKelvin = CEILING_BOUNCE_TEMPERATURE_K,
+                falloff = lamp.falloff
+            )
+        }
     }
 }

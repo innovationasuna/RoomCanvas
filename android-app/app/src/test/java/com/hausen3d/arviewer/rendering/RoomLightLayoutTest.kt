@@ -337,7 +337,7 @@ class RoomLightLayoutTest {
     }
 
     @Test
-    fun `three linear fixtures and window replace ceiling equipment`() {
+    fun `linear fixtures preserve direct lights and add a neutral central bounce`() {
         val parts = listOf(
             NamedRoomBounds("Ceiling0", bounds(-4f, 1.1f, -2f, 4f, 1.2f, 2f)),
             NamedRoomBounds("Ceiling detector housing", bounds(-1f, 1f, -1f, 0f, 1.1f, 0f)),
@@ -350,13 +350,59 @@ class RoomLightLayoutTest {
 
         val lights = RoomLightLayout.plan(room, parts)
 
-        assertEquals(4, lights.size)
+        assertEquals(5, lights.size)
         assertEquals(3, lights.count { it.kind == RoomLightKind.CEILING })
         assertEquals(1, lights.count { it.kind == RoomLightKind.WINDOW })
         val lightY = 1f - RoomLightLayout.CEILING_DROP_M
         assertVecEquals(Vec3(0f, lightY, -1.5f), lights[0].position)
         assertVecEquals(Vec3(0f, lightY, 0.5f), lights[1].position)
         assertVecEquals(Vec3(0f, lightY, 2.5f), lights[2].position)
+        val bounce = lights.single { it.kind == RoomLightKind.CEILING_BOUNCE }
+        val direct = lights[1]
+        val window = lights.single { it.kind == RoomLightKind.WINDOW }
+        assertVecEquals(
+            Vec3(
+                direct.position.x + (window.position.x - direct.position.x) *
+                    RoomLightLayout.CEILING_BOUNCE_WINDOW_SHIFT,
+                lightY - RoomLightLayout.CEILING_BOUNCE_EXTRA_DROP_M,
+                direct.position.z + (window.position.z - direct.position.z) *
+                    RoomLightLayout.CEILING_BOUNCE_WINDOW_SHIFT
+            ),
+            bounce.position
+        )
+        assertVecEquals(Vec3(0f, 1f, 0f), requireNotNull(bounce.direction))
+        assertEquals(RoomLightLayout.CEILING_BOUNCE_WATTS, bounce.watts, 0f)
+        assertEquals(RoomLightLayout.CEILING_BOUNCE_TEMPERATURE_K, bounce.temperatureKelvin, 0f)
+        assertTrue(bounce.watts < lights.first { it.kind == RoomLightKind.CEILING }.watts)
+        assertEquals(1, RoomLightLayout.plan(room, parts, maxLocalLights = 1).size)
+    }
+
+    @Test
+    fun `wide window adds symmetric neutral white corner bounces`() {
+        val parts = listOf(
+            NamedRoomBounds("Linear light housing", bounds(-1f, 1f, 0f, 1f, 1.1f, 1f)),
+            NamedRoomBounds("Window0", bounds(-4f, -0.5f, -1.8f, -3.9f, 1f, 1.8f))
+        )
+
+        val lights = RoomLightLayout.plan(room, parts)
+        val bounces = lights.filter { it.kind == RoomLightKind.CEILING_BOUNCE }
+        val corners = bounces.filter { it.position.x < -3f }.sortedBy { it.position.z }
+
+        assertEquals(5, lights.size)
+        assertEquals(3, bounces.size)
+        assertEquals(2, corners.size)
+        val expectedY = 1f - RoomLightLayout.CEILING_DROP_M -
+            RoomLightLayout.CEILING_BOUNCE_EXTRA_DROP_M
+        val expectedX = -3.95f + RoomLightLayout.CEILING_CORNER_BOUNCE_INSET_M
+        val expectedZ = 1.8f * RoomLightLayout.CEILING_CORNER_BOUNCE_SPAN
+        corners.forEachIndexed { index, corner ->
+            assertVecEquals(Vec3(expectedX, expectedY, if (index == 0) -expectedZ else expectedZ),
+                corner.position)
+            assertVecEquals(Vec3(0f, 1f, 0f), requireNotNull(corner.direction))
+            assertEquals(RoomLightLayout.CEILING_CORNER_BOUNCE_WATTS, corner.watts, 0f)
+            assertEquals(RoomLightLayout.CEILING_BOUNCE_TEMPERATURE_K, corner.temperatureKelvin, 0f)
+            assertTrue(corner.watts < RoomLightLayout.CEILING_BOUNCE_WATTS)
+        }
     }
 
     private fun path(vararg names: String) = names.map { RoomLightAncestor(it.hashCode(), it) }
