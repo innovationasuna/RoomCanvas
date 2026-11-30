@@ -399,9 +399,14 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.room_json(500, {'error': '无法读取房间名称。'})
             if names and path == '/room-reconstruction/jobs':
                 data = json.loads(body)
+                renamed = False
                 for job in data['jobs']:
-                    job['name'] = names.get('scan-' + job['id'], job.get('name', ''))
-                return self.room_json(status, data, stale=stale)
+                    identifier = 'scan-' + job['id']
+                    if identifier in names:
+                        job['name'] = names[identifier]
+                        renamed = True
+                if renamed:
+                    return self.room_json(status, data, stale=stale)
             if path.endswith('/replay'):
                 name = names.get('scan-' + path.split('/')[3])
                 if name:
