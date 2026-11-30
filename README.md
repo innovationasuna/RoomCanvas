@@ -93,6 +93,14 @@ python3 web/scripts/serve.py
 
 打开 <http://127.0.0.1:7880/web/>，选卧室、办公室或 Activity Classroom。缺少的模型会在后台下载。下载完成后刷新；若终端提示缺少凭证，可登录 GitHub 后按提示手动下载。[模型获取说明](web/README.md#示例房间的模型)
 
+不想在启动时下载模型，改用：
+
+```bash
+python3 web/scripts/serve.py --no-download
+```
+
+打开卧室或办公室时，再从 GitHub 按需下载这一个模型，同样需要上面的登录。Activity Classroom 需先运行 `python3 scripts/fetch_samples.py activity-classroom`，或按方式 B 连接服务器。
+
 ### B. 连接已有 GPU 服务器
 
 在本机仓库根目录运行以下命令，把 `gpu-host` 换成自己的 SSH 主机名。服务器需已启动项目网关和两项重建服务。浏览器地址与方式 A 相同。
@@ -101,7 +109,13 @@ python3 web/scripts/serve.py
 python3 web/scripts/serve.py --ssh gpu-host
 ```
 
-默认会在后台下载缺少的示例模型，并缓存已完成的房间和回放。加 `--no-download` 可关闭这两类预下载；打开示例时，仍可从本机缓存或已连接的房间服务按需获取模型。
+默认会在后台下载缺少的示例模型，并缓存已完成的房间和回放。不想预下载这两类文件，改用：
+
+```bash
+python3 web/scripts/serve.py --ssh gpu-host --no-download
+```
+
+打开示例时，仍可从本机缓存或已连接的房间服务按需获取模型。
 
 - **重建自己的房间。** 在房间选择页点“重建房间”，上传 LiteReality Scanner 的完整扫描包（ZIP、TAR、TAR.GZ 或 TGZ）。完成后新房间出现在列表里。[网页重建步骤](docs/ROOM_RECONSTRUCTION.md#从网页重建房间)
 - **添加新物品。** 在物品库点“添加物品”，填写物品名称，选择照片并上传，确认抠图后生成模型，最后填一条实测边长。关闭对话框或刷新后，服务器仍会继续重建。[物品重建与补拍](docs/OBJECT_RECONSTRUCTION.md#在编辑器中使用)
