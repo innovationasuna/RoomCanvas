@@ -24,7 +24,10 @@ describe('指尖操作标记',()=>{
     const canvas={width:320,height:240,getContext:()=>ctx} as unknown as HTMLCanvasElement;
     const frame={timestamp:10,hands:[hand('Right'),hand('Left')],inferenceMs:10};
     const gesture:GestureFrame={timestamp:10,operator:signal(.9),helper:signal(.4),interrupted:false,ambiguous:false,menuRequested:false};
-    drawHandFeedback(canvas,frame,gesture);
+    drawHandFeedback(canvas,frame,gesture,undefined,'move');
+    expect(ctx.arc.mock.calls.filter(c=>c[2]!==2.1)).toHaveLength(0);
+    ctx.arc.mockClear();
+    drawHandFeedback(canvas,frame,gesture,undefined,'scale');
     expect(ctx.arc.mock.calls.filter(c=>c[2]===2.1)).toHaveLength(42);
     expect(ctx.arc.mock.calls.filter(c=>c[2]===5)).toHaveLength(2);
     expect(ctx.arc.mock.calls.filter(c=>c[2]===4)).toHaveLength(1);

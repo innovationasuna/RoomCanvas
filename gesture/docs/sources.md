@@ -55,3 +55,5 @@ Python 3.12，HTTP/HTTPS 服务使用 Python 标准库；推理采用 MediaPipe 
 | sounddevice | 0.5.6 | [PyPI](https://pypi.org/project/sounddevice/0.5.6/) | MIT |
 
 局域网测试证书由本工程 scripts/create-test-cert.py 调用系统 OpenSSL 生成，有效期 30 天；私钥与虚拟环境不进入分发包。
+
+网页中文使用霞鹜文楷 1.250，从 lxgw-wenkai-webfont 1.7.0 提取常规字重 WOFF2 分片。字体遵循 SIL OFL 1.1，分包样式遵循 MIT。原始 npm 压缩包 SHA-256 为 `5294aaeb3bc6f3949d8c209103eab696c9ce3e606a14f8e6b87bba3b7287c8a2`。

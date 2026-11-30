@@ -122,7 +122,7 @@ test('内置摄像头将原始帧留给本页骨架绘制，中断与关闭清�
   await camera.start();
   const sample = frame({rightConfirmation: {phase: 'confirming', progress: .5}});
   lib.runtime.callbacks.frame(sample, 123, tracking);
-  assert.deepEqual(drawn, [[canvas, tracking, sample, video]]);
+  assert.deepEqual(drawn, [[canvas, tracking, sample, video, undefined]]);
   assert.deepEqual(feedback.at(-1), ['确认 0.5', .5]);
   lib.runtime.callbacks.interrupted(false);
   assert.deepEqual(cleared.at(-1), [0, 0, 1280, 720]);

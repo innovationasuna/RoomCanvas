@@ -128,7 +128,7 @@ function createWorkspace() {
     button.innerHTML = `${icon(symbol)}<span class="rc-sr-only">${label}</span>`;
     button.setAttribute('aria-label', label); button.dataset.tooltip = hint;
   };
-  railButton($('#gesture-toggle'), 'hand', '手势控制面板', '手势 · 打开 / 收起面板');
+  railButton($('#gesture-toggle'), 'hand', '手势控制面板', '手势');
   railButton($('#list-toggle'), 'layers', '物品库');
   railButton($('#undo'), 'undo', '撤销', '撤销 · ⌘ / Ctrl Z');
   railButton(redo, 'redo', '重做', '重做 · ⌘ / Ctrl Shift Z');
@@ -434,6 +434,12 @@ function createWorkspace() {
   filterLibrary();
   return {
     update, filterLibrary, setTool, setGesturePanel,
+    closeMenus() {
+      setLibraryOpen?.(false);
+      setGesturePanel(false);
+      for (const menu of menus) menu.open = false;
+      syncPanelInput();
+    },
     get gesturePanelOpen() {return !gestureCard.hidden;},
     bindLibrary(setOpen) {setLibraryOpen = setOpen;},
     libraryVisibility(open) {panels.setOpen('library', open);},

@@ -64,8 +64,12 @@ class Publish(unittest.TestCase):
             # The hand tracker's model, which the editor reads from ../vendor/vision/.
             self.assertTrue((room / 'preview/vendor/vision/hand_landmarker.task').is_file())
             self.assertFalse((room / 'preview/vendor/vision').is_symlink())
-            self.assertTrue((room / 'preview/assets/fonts/manrope-latin-400-normal.woff2').is_file())
-            self.assertTrue((room / 'preview/assets/fonts/manrope-OFL.txt').is_file())
+            font_dir = room / 'preview/assets/fonts/wenkai'
+            css = (font_dir / 'lxgwwenkai-regular.css').read_text()
+            shards = re.findall(r"url\('./([^']+\.woff2)'\)", css)
+            self.assertTrue(shards)
+            self.assertTrue(all((font_dir / shard).is_file() for shard in shards))
+            self.assertTrue((font_dir / 'OFL.txt').is_file())
 
 
 if __name__ == '__main__':

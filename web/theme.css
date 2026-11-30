@@ -1,7 +1,5 @@
+@import url("./assets/fonts/wenkai/lxgwwenkai-regular.css");
 /* Form / 砚台. One palette and type system for the room library and editor. */
-@font-face {font-family:Manrope;src:url('./assets/fonts/manrope-latin-400-normal.woff2') format('woff2');font-weight:400;font-display:swap}
-@font-face {font-family:Manrope;src:url('./assets/fonts/manrope-latin-500-normal.woff2') format('woff2');font-weight:500;font-display:swap}
-@font-face {font-family:Manrope;src:url('./assets/fonts/manrope-latin-600-normal.woff2') format('woff2');font-weight:600;font-display:swap}
 :root {
   color-scheme: dark;
   --rc-bg: #252623;
@@ -22,6 +20,8 @@
   --rc-canvas-accent: #a77d36;
   /* The hand pointer and what it points at. */
   --rc-hand: var(--rc-green);
-  --rc-font: Manrope, -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --rc-font: Georgia, "Times New Roman", "Liberation Serif", "Noto Serif", "LXGW WenKai", KaiTi, serif;
 }
 body { background: var(--rc-bg); color: var(--rc-text); font-family: var(--rc-font); }
+
+:where(button, input, textarea, select, code, pre, kbd, samp) { font-family: inherit; }

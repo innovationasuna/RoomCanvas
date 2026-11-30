@@ -1124,7 +1124,7 @@ function thumbFeedback(state) {
 		default: return "右手拇指向上确认、向下取消，四指收拢，保持 1 秒";
 	}
 }
-function drawHandFeedback(canvas, frame, gesture, source) {
+function drawHandFeedback(canvas, frame, gesture, source, mode) {
 	if (source?.videoWidth && source.videoHeight) {
 		if (canvas.width !== source.videoWidth) canvas.width = source.videoWidth;
 		if (canvas.height !== source.videoHeight) canvas.height = source.videoHeight;
@@ -1151,6 +1151,7 @@ function drawHandFeedback(canvas, frame, gesture, source) {
 			ctx.arc(x, y, 2.1, 0, Math.PI * 2);
 			ctx.fill();
 		}
+		if (hand.side === "Left" && mode !== "scale") continue;
 		const signal = hand.side === "Right" ? gesture.operator : gesture.helper;
 		if (!showFingerGuide(signal)) continue;
 		const [ax, ay] = point(4), [bx, by] = point(8);

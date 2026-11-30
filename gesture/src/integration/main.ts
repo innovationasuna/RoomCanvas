@@ -62,7 +62,7 @@ const runtime = new GestureRuntime(video, {
         send({type:'cancel',sampleTime,previewId:frame.placementCancellation});
       }
     }
-    drawHandFeedback(skeleton,tracking,frame,video);
+    drawHandFeedback(skeleton,tracking,frame,video,sceneState?.mode);
     status(`${frame.operator ? '右手已识别' : '右手未识别'} · 推理 ${tracking.inferenceMs.toFixed(0)} ms`);
     leftStatus(frame.leftDetection.digit && !supportsMode(NUMBER_MODES[frame.leftDetection.digit]) ?
       '当前场景不支持这个模式，请更新编辑器' : numberFeedback(frame.leftDetection),frame.leftDetection.phase === 'confirming' && frame.leftDetection.digit && supportsMode(NUMBER_MODES[frame.leftDetection.digit]) ? frame.leftDetection.progress : 0);

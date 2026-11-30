@@ -38,7 +38,7 @@ export function thumbFeedback(state: ThumbFeedback) {
 }
 
 export function drawHandFeedback(canvas: HTMLCanvasElement, frame: TrackingFrame, gesture: GestureFrame,
-  source?: Pick<HTMLVideoElement, 'videoWidth' | 'videoHeight'>) {
+  source?: Pick<HTMLVideoElement, 'videoWidth' | 'videoHeight'>, mode?: string) {
   // 叠层与视频使用相同的原始尺寸和 object-fit；镜像只在下方坐标换算一次。
   if (source?.videoWidth && source.videoHeight) {
     if (canvas.width !== source.videoWidth) canvas.width = source.videoWidth;
@@ -59,6 +59,7 @@ export function drawHandFeedback(canvas: HTMLCanvasElement, frame: TrackingFrame
     for (let i=0;i<21;i++) {
       const [x,y] = point(i); ctx.beginPath(); ctx.arc(x,y,2.1,0,Math.PI*2); ctx.fill();
     }
+    if (hand.side === 'Left' && mode !== 'scale') continue;
     const signal = hand.side === 'Right' ? gesture.operator : gesture.helper;
     if (!showFingerGuide(signal)) continue;
     const [ax,ay] = point(4), [bx,by] = point(8);

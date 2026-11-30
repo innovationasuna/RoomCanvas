@@ -5,7 +5,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from serve import Handler, RoomDeletions, Tunnel as SSHTunnel, forwarded, open_tunnel, room_forwarded, tunnel_command  # noqa: E402
+from serve import Handler, RoomDeletions, RoomNames, Tunnel as SSHTunnel, forwarded, open_tunnel, room_forwarded, tunnel_command  # noqa: E402
 
 
 class ScriptLoading(unittest.TestCase):
@@ -47,6 +47,7 @@ class RoomDeletion(unittest.TestCase):
         from unittest.mock import patch
         with tempfile.TemporaryDirectory() as directory:
             class LocalHandler(Handler):
+                names = RoomNames(Path(directory) / 'names.json')
                 deletions = RoomDeletions(Path(directory) / 'deleted.json')
                 cache = Path(directory) / 'room-cache'
                 def log_message(self, *args):
@@ -91,6 +92,14 @@ class RoomDeletion(unittest.TestCase):
                 with patch('serve.urllib.request.urlopen', side_effect=offline_backend):
                     with original(base + '/web/rooms.json') as response:
                         self.assertIn('office', [room['id'] for room in json.load(response)['rooms']])
+                    rename = urllib.request.Request(base + '/web/rooms/office/rename', method='POST',
+                                                    headers={'Content-Type': 'application/json'},
+                                                    data=json.dumps({'name': '新办公室'}).encode())
+                    with original(rename) as response:
+                        self.assertEqual(json.load(response), {'name': '新办公室'})
+                    with original(base + '/web/rooms.json') as response:
+                        rooms = json.load(response)['rooms']
+                    self.assertEqual(next(room['name'] for room in rooms if room['id'] == 'office'), '新办公室')
                     with original(base + '/web/rooms/trash') as response:
                         self.assertEqual(json.load(response), {'rooms': []})
                     # Existing scan IDs remain recoverable even when their service is offline.

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {GestureInput} from '../gesture-bridge.mjs';
 import {mountJoysticks} from '../joystick-ui.mjs';
 
 // A small event/animation host exercises the controls without a WebGL scene.
@@ -166,4 +167,28 @@ test('rotation uses the same direct-start path without changing the movement con
   assert.equal(f.move.disabled, false);
   emit(f.dial, 'pointerup');
   assert.deepEqual(f.calls.end, ['rotate']);
+});
+
+test('right pinch captures each continuous control and ends on release or tracking loss', () => {
+  for (const [element, kind] of [['move', 'move'], ['dial', 'rotate'], ['lift', 'lift']]) {
+    const f = setup();
+    const point = h => ({clientX:h.u * 100, clientY:h.v * 240});
+    const input = new GestureInput({
+      pointer() {}, mode: () => 'scale', blocked: () => f.calls.start.length > 0,
+      control: {
+        begin: h => f.ui.beginHandDrag(f[element], point(h)),
+        update: h => f.ui.updateHandDrag(point(h)),
+        end: () => f.ui.endHandDrag(),
+      },
+    });
+    input.input({operator:{u:.9,v:.5}}, 0);
+    input.input({operator:{u:.9,v:.5,pinching:true,started:true}}, 10);
+    input.input({operator:{u:.5,v:.1,pinching:true}}, 30);
+    f.frame(40); f.frame(70);
+    assert.deepEqual(f.calls.start, [kind]);
+    assert.ok(f.calls[kind].length);
+    input.input(kind === 'rotate' ? {} : {operator:{pinching:true,releasing:true}}, 80);
+    assert.deepEqual(f.calls.end, [kind]);
+    assert.equal(f.frames.size, 0);
+  }
 });

@@ -54,6 +54,18 @@
     </div>
     <noscript><p>请启用 JavaScript 以查看房间并开始布置。</p></noscript>
   </main>
+  <dialog id="rename-dialog" class="reconstruction-dialog" aria-labelledby="rename-title">
+    <form id="rename-form">
+      <div class="reconstruction-head"><h2 id="rename-title">编辑房间名</h2></div>
+      <label for="rename-name">房间名称</label>
+      <input id="rename-name" maxlength="80" required autocomplete="off">
+      <p id="rename-error" class="error" role="alert" hidden></p>
+      <div class="reconstruction-actions">
+        <button type="button" class="home-button" id="rename-cancel">取消</button>
+        <button type="submit" class="home-button primary">保存</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="cache-dialog" class="reconstruction-dialog cache-dialog" aria-labelledby="cache-title" aria-describedby="cache-intro">
     <div class="reconstruction-head"><h2 id="cache-title">本地缓存</h2><button type="button" class="home-button" id="close-cache" aria-label="关闭缓存管理">关闭</button></div>
     <p class="reconstruction-intro" id="cache-intro">管理下载到这台电脑的房间模型和回放。清理会释放本地空间，服务器结果和已保存的布局会保留。</p>
