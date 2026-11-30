@@ -27,11 +27,14 @@ var CameraSource = class {
 			return false;
 		}
 		this.stream = stream;
-		for (const track of stream.getVideoTracks()) track.addEventListener("ended", () => this.onDisconnect?.(), { once: true });
+		for (const track of stream.getVideoTracks()) track.addEventListener("ended", () => {
+			if (generation === this.generation) this.onDisconnect?.();
+		}, { once: true });
 		this.video.srcObject = stream;
 		try {
 			await this.video.play();
 		} catch (error) {
+			if (generation !== this.generation) return false;
 			this.stop();
 			throw error;
 		}
@@ -93,10 +96,14 @@ var Tracker$1 = class {
 				} else fail(event.data.error);
 			};
 			worker.onerror = (event) => fail(event.message);
-			worker.postMessage({
-				type: "init",
-				...this.options.resources()
-			});
+			try {
+				worker.postMessage({
+					type: "init",
+					...this.options.resources()
+				});
+			} catch (error) {
+				fail(error instanceof Error ? error.message : String(error));
+			}
 		});
 	}
 	async detect(video, timestamp) {
@@ -495,9 +502,14 @@ var GestureEngine = class {
 //#endregion
 //#region src/gestures/number-mode.ts
 var NUMBER_CONFIG = {
-	holdMs: 400,
-	neutralMs: 150,
+	holdMs: 1e3,
 	lossMs: 200
+};
+var NUMBER_MODES = {
+	1: "move",
+	2: "height",
+	3: "scale",
+	4: "rotate"
 };
 var distance$1 = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
 function validHand(hand) {
@@ -549,19 +561,12 @@ var NumberModeSelector = class {
 	get state() {
 		return { ...this.feedback };
 	}
-	pending = null;
-	lastDigit = null;
-	since = 0;
-	neutralSince = null;
-	armed = true;
-	lastSeen = null;
+	elapsed = /* @__PURE__ */ new Map();
+	previous = null;
 	wrist = null;
-	reset(requireNeutral = true) {
-		this.pending = null;
-		this.lastDigit = null;
-		this.neutralSince = null;
-		this.armed = !requireNeutral;
-		this.lastSeen = null;
+	reset() {
+		this.elapsed.clear();
+		this.previous = null;
 		this.wrist = null;
 		this.feedback = {
 			detected: false,
@@ -570,107 +575,55 @@ var NumberModeSelector = class {
 			phase: "missing"
 		};
 	}
-	process(frame, aspect, allowed) {
+	process(frame, aspect, allowed, currentMode) {
 		const candidates = frame.hands.filter((h) => h.side === "Left");
 		const left = candidates.length === 1 && validHand(candidates[0]) ? candidates[0] : void 0;
-		if (!allowed) {
-			this.pending = null;
-			this.neutralSince = null;
-			this.armed = false;
-		}
-		if (!left) {
+		const digit = left ? classifyLeftNumber(left, aspect) : null;
+		const time = frame.timestamp;
+		if (!allowed || !Number.isFinite(time)) {
+			this.reset();
 			this.feedback = {
-				detected: false,
-				digit: null,
-				progress: 0,
-				phase: candidates.length > 1 ? "ambiguous" : candidates.length ? "uncertain" : "missing"
-			};
-			this.pending = null;
-			this.neutralSince = null;
-			if (this.lastSeen !== null && frame.timestamp - this.lastSeen >= NUMBER_CONFIG.lossMs) this.armed = false;
-			return null;
-		}
-		if (this.lastSeen !== null && frame.timestamp - this.lastSeen >= NUMBER_CONFIG.lossMs) this.armed = false;
-		const wrist = left.landmarks[0];
-		if (this.wrist && Math.hypot(wrist.x - this.wrist.x, wrist.y - this.wrist.y) > CONFIG.identityRadius) {
-			this.armed = false;
-			this.pending = null;
-		}
-		this.wrist = wrist;
-		this.lastSeen = frame.timestamp;
-		const digit = classifyLeftNumber(left, aspect);
-		if (!allowed) {
-			this.feedback = {
-				detected: true,
+				detected: !!left,
 				digit,
 				progress: 0,
 				phase: "blocked"
 			};
 			return null;
 		}
-		if (digit === null) {
-			this.feedback = {
-				detected: true,
-				digit: null,
-				progress: 0,
-				phase: "pose"
-			};
-			this.pending = null;
-			this.neutralSince ??= frame.timestamp;
-			if (frame.timestamp - this.neutralSince >= NUMBER_CONFIG.neutralMs) {
-				this.armed = true;
-				this.lastDigit = null;
-			}
-			return null;
+		const wrist = left?.landmarks[0];
+		if (this.previous !== null && (time < this.previous || time - this.previous >= NUMBER_CONFIG.lossMs) || wrist && this.wrist && Math.hypot(wrist.x - this.wrist.x, wrist.y - this.wrist.y) > CONFIG.identityRadius) this.reset();
+		if (wrist) this.wrist = wrist;
+		const dt = time - (this.previous ?? time);
+		this.previous = time;
+		if (this.feedback.phase === "selected" && digit === this.feedback.digit && (!currentMode || digit && NUMBER_MODES[digit] === currentMode)) return null;
+		const advancing = digit && NUMBER_MODES[digit] !== currentMode ? digit : null;
+		for (const [mode, elapsed] of this.elapsed) {
+			if (mode === advancing) continue;
+			if (elapsed <= dt || NUMBER_MODES[mode] === currentMode) this.elapsed.delete(mode);
+			else this.elapsed.set(mode, elapsed - dt);
 		}
-		this.neutralSince = null;
-		if (!this.armed) {
-			this.pending = null;
+		if (advancing) this.elapsed.set(advancing, (this.elapsed.get(advancing) ?? 0) + dt);
+		const previous = this.feedback.digit;
+		const candidate = advancing ?? (previous && this.elapsed.has(previous) ? previous : null);
+		if (!candidate && digit && NUMBER_MODES[digit] === currentMode) {
 			this.feedback = {
 				detected: true,
 				digit,
 				progress: 0,
-				phase: "neutral"
-			};
-			return null;
-		}
-		if (digit === this.lastDigit) {
-			this.pending = null;
-			this.feedback = {
-				detected: true,
-				digit,
-				progress: 1,
 				phase: "selected"
 			};
 			return null;
 		}
-		if (digit !== this.pending) {
-			this.pending = digit;
-			this.since = frame.timestamp;
-			this.feedback = {
-				detected: true,
-				digit,
-				progress: 0,
-				phase: "confirming"
-			};
-			return null;
-		}
+		const progress = candidate ? Math.min(1, (this.elapsed.get(candidate) ?? 0) / NUMBER_CONFIG.holdMs) : 0;
+		if (progress === 1) this.elapsed.clear();
 		this.feedback = {
-			detected: true,
-			digit,
-			progress: Math.min(1, (frame.timestamp - this.since) / NUMBER_CONFIG.holdMs),
-			phase: "confirming"
+			detected: !!left,
+			digit: candidate,
+			progress,
+			...progress && candidate !== digit ? { retreating: true } : {},
+			phase: progress === 1 ? "selected" : candidate ? "confirming" : left ? "pose" : candidates.length > 1 ? "ambiguous" : candidates.length ? "uncertain" : "missing"
 		};
-		if (frame.timestamp - this.since < NUMBER_CONFIG.holdMs) return null;
-		this.lastDigit = digit;
-		this.pending = null;
-		this.feedback = {
-			detected: true,
-			digit,
-			progress: 1,
-			phase: "selected"
-		};
-		return digit;
+		return progress === 1 ? candidate : null;
 	}
 };
 //#endregion
@@ -764,8 +717,8 @@ var ObservationRecognizer = class {
 //#endregion
 //#region src/gestures/thumb-confirm.ts
 var THUMB_CONFIRM = {
-	holdMs: 500,
-	neutralMs: 150,
+	holdMs: 1e3,
+	reverseRate: 2,
 	lossMs: 200
 };
 var length = (v) => Math.hypot(...v);
@@ -821,96 +774,65 @@ var ThumbConfirmSelector = class {
 		phase: "missing",
 		progress: 0
 	};
-	constructor(direction = "up") {
+	constructor(direction) {
 		this.direction = direction;
 	}
 	get state() {
-		return {
-			...this.feedback,
-			...this.direction === "down" ? { action: "cancel" } : {}
-		};
+		return { ...this.feedback };
 	}
-	since = null;
-	neutralSince = null;
-	lastSeen = null;
-	wrist = null;
-	previewId = null;
-	armed = true;
+	balance = 0;
+	previous = null;
+	preview = null;
 	sent = false;
-	reset(requireNeutral = true) {
-		this.since = this.neutralSince = this.lastSeen = null;
-		this.wrist = null;
-		this.previewId = null;
-		this.armed = !requireNeutral;
+	reset() {
+		this.balance = 0;
+		this.previous = null;
+		this.preview = null;
 		this.sent = false;
 		this.feedback = {
 			phase: "missing",
 			progress: 0
 		};
 	}
-	process(frame, aspect, previewId, allowed = true) {
-		const candidates = frame.hands.filter((h) => h.side === "Right");
-		const right = candidates.length === 1 && validHand(candidates[0]) ? candidates[0] : void 0;
-		if (!right || !Number.isFinite(frame.timestamp)) {
+	process(frame, aspect, previewId, allowed = true, allowCancel = true) {
+		const time = frame.timestamp;
+		if (!previewId || !allowed || !Number.isFinite(time)) {
 			this.reset();
-			this.feedback.phase = candidates.length > 1 ? "ambiguous" : candidates.length ? "uncertain" : "missing";
+			this.feedback.phase = previewId ? "blocked" : "waiting";
 			return null;
 		}
-		const wrist = right.landmarks[0], time = frame.timestamp;
-		if (this.lastSeen !== null && (time <= this.lastSeen || time - this.lastSeen >= THUMB_CONFIRM.lossMs) || this.wrist && Math.hypot(wrist.x - this.wrist.x, wrist.y - this.wrist.y) > CONFIG.identityRadius) this.reset();
-		this.wrist = wrist;
-		this.lastSeen = time;
-		const thumb = this.direction === "down" ? isRightThumbsDown(right, aspect) : isRightThumbsUp(right, aspect);
-		if (this.previewId !== previewId) {
-			this.since = null;
-			if (this.previewId && previewId && thumb) this.armed = false;
-			this.previewId = previewId;
+		if (this.preview !== previewId || this.previous !== null && (time < this.previous || time - this.previous >= THUMB_CONFIRM.lossMs)) this.reset();
+		if (!allowCancel && this.balance < 0) this.reset();
+		const dt = time - (this.previous ?? time);
+		this.previous = time;
+		this.preview = previewId;
+		const hands = frame.hands.filter((h) => h.side === "Right");
+		const hand = hands.length === 1 && validHand(hands[0]) ? hands[0] : void 0;
+		const sign = hand && isRightThumbsUp(hand, aspect) ? 1 : hand && isRightThumbsDown(hand, aspect) ? -1 : 0;
+		if (this.sent) {
+			if (sign === Math.sign(this.balance)) return null;
+			this.balance = 0;
 		}
-		if (!thumb) {
-			this.since = null;
-			this.neutralSince ??= time;
-			if (time - this.neutralSince >= THUMB_CONFIRM.neutralMs) {
-				this.armed = true;
-				this.sent = false;
-			}
-			this.feedback = {
-				phase: previewId ? "pose" : "waiting",
-				progress: 0
-			};
-			return null;
+		this.sent = false;
+		const oldSign = Math.sign(this.balance);
+		let remaining = dt;
+		if (oldSign && oldSign !== sign) {
+			const rate = sign ? THUMB_CONFIRM.reverseRate : 1;
+			const spent = Math.min(remaining, Math.abs(this.balance) / rate);
+			this.balance -= oldSign * spent * rate;
+			remaining -= spent;
 		}
-		this.neutralSince = null;
-		if (!previewId || !allowed) {
-			this.since = null;
-			if (!previewId) this.armed = false;
-			this.feedback = {
-				phase: this.sent ? "sent" : previewId ? "blocked" : "waiting",
-				progress: this.sent ? 1 : 0
-			};
-			return null;
-		}
-		if (!this.armed) {
-			this.feedback = {
-				phase: this.sent ? "sent" : "neutral",
-				progress: this.sent ? 1 : 0
-			};
-			return null;
-		}
-		this.since ??= time;
-		const progress = Math.min(1, (time - this.since) / THUMB_CONFIRM.holdMs);
+		const canAccumulate = sign > 0 ? this.direction !== "down" : sign < 0 && allowCancel && this.direction !== "up";
+		if (canAccumulate) this.balance += sign * remaining;
+		const progress = Math.min(1, Math.abs(this.balance) / THUMB_CONFIRM.holdMs);
 		this.feedback = {
-			phase: "confirming",
-			progress
+			phase: progress === 1 ? "sent" : progress || canAccumulate ? "confirming" : hand ? "pose" : "missing",
+			progress,
+			...progress && Math.sign(this.balance) !== sign ? { retreating: true } : {},
+			...this.balance < 0 || !this.balance && sign < 0 ? { action: "cancel" } : {}
 		};
-		if (progress < 1) return null;
-		this.armed = false;
-		this.sent = true;
-		this.since = null;
-		this.feedback = {
-			phase: "sent",
-			progress: 1
-		};
-		return previewId;
+		this.sent = progress === 1;
+		return this.sent ? previewId : null;
 	}
 };
 //#endregion
@@ -923,7 +845,6 @@ var GestureRuntime = class {
 	gestures = new GestureEngine();
 	numbers = new NumberModeSelector();
 	thumb = new ThumbConfirmSelector();
-	cancelThumb = new ThumbConfirmSelector("down");
 	observation = new ObservationRecognizer();
 	generation = 0;
 	running = false;
@@ -932,6 +853,8 @@ var GestureRuntime = class {
 	lastVideoTime = -1;
 	lastResult = 0;
 	stale = false;
+	lastActivity = 0;
+	recoveryUntil = 0;
 	constructor(video, callbacks) {
 		this.video = video;
 		this.callbacks = callbacks;
@@ -953,12 +876,19 @@ var GestureRuntime = class {
 			this.tracker.onFrame = (frame) => {
 				if (!this.running || generation !== this.generation) return;
 				const now = performance.now();
-				if (now - frame.timestamp > 250 || document.hidden) {
-					this.interrupt();
+				this.checkActivity(now);
+				if (document.hidden) {
+					this.freeze();
+					return;
+				}
+				if (this.recoveryUntil && frame.timestamp < this.recoveryUntil - CONFIG.lossMs) return;
+				if (now - frame.timestamp > 250) {
+					this.freeze();
 					return;
 				}
 				this.lastResult = now;
 				this.stale = false;
+				this.recoveryUntil = 0;
 				const aspect = this.video.videoWidth / Math.max(1, this.video.videoHeight);
 				const gesture = this.gestures.process(frame, aspect);
 				const observation = this.observation.process(frame, aspect);
@@ -972,15 +902,14 @@ var GestureRuntime = class {
 				}
 				const target = this.callbacks.confirmationTarget();
 				const safeRight = !!gesture.operator && !gesture.interrupted && !gesture.ambiguous;
-				if (!safeRight) {
-					this.thumb.reset();
-					this.cancelThumb.reset();
-				}
-				const placementConfirmation = this.thumb.process(frame, aspect, target.previewId, target.allowed && safeRight && !rightHeld && !gesture.operator?.pinching && !gesture.operator?.releasing);
-				const placementCancellation = this.cancelThumb.process(frame, aspect, target.previewId, target.allowed && safeRight && !rightHeld && !gesture.operator?.pinching && !gesture.operator?.releasing);
-				const cancelling = this.cancelThumb.state;
-				const rightConfirmation = cancelling.phase === "confirming" || placementCancellation ? cancelling : this.thumb.state;
-				const modeSelection = this.numbers.process(frame, aspect, this.callbacks.canSwitch() && !rightHeld && (!leftHeld || selectingThree) && rightConfirmation.phase !== "confirming" && !placementConfirmation && !placementCancellation);
+				const decision = this.thumb.process(safeRight ? frame : {
+					...frame,
+					hands: []
+				}, aspect, target.previewId, target.allowed && !rightHeld && !gesture.operator?.pinching && !gesture.operator?.releasing, target.allowCancel);
+				const rightConfirmation = this.thumb.state;
+				const placementCancellation = rightConfirmation.action === "cancel" ? decision : null;
+				const placementConfirmation = rightConfirmation.action === "cancel" ? null : decision;
+				const modeSelection = this.numbers.process(frame, aspect, this.callbacks.canSwitch() && !rightHeld && (!leftHeld || selectingThree) && rightConfirmation.phase !== "confirming" && !placementConfirmation && !placementCancellation, this.callbacks.currentMode?.());
 				this.callbacks.frame({
 					...gesture,
 					observation,
@@ -997,12 +926,12 @@ var GestureRuntime = class {
 			if (!await this.camera.start(device) || generation !== this.generation) return false;
 			this.gestures.reset();
 			this.observation.reset();
-			this.numbers.reset(false);
-			this.thumb.reset(false);
-			this.cancelThumb.reset(false);
+			this.numbers.reset();
+			this.thumb.reset();
 			this.running = true;
 			this.stale = false;
-			this.lastResult = performance.now();
+			this.lastResult = this.lastActivity = performance.now();
+			this.recoveryUntil = 0;
 			this.lastInference = 0;
 			this.lastVideoTime = -1;
 			this.animation = requestAnimationFrame(this.loop);
@@ -1018,27 +947,46 @@ var GestureRuntime = class {
 		this.gestures.reset();
 		this.observation.reset();
 		this.thumb.reset();
-		this.cancelThumb.reset();
 		if (!preserveNumbers) this.numbers.reset();
 		this.callbacks.interrupted(cancelPending);
 	}
-	loop = (now) => {
+	checkActivity(now) {
+		const gap = now - this.lastActivity;
+		this.lastActivity = now;
+		if (this.recoveryUntil) {
+			if (now >= this.recoveryUntil) this.freeze();
+			return;
+		}
+		if (!this.stale && !document.hidden && gap > CONFIG.lossMs && now - this.lastResult <= 1e3) {
+			this.recoveryUntil = now + CONFIG.lossMs;
+			this.numbers.reset();
+			this.thumb.reset();
+			this.observation.reset();
+		}
+	}
+	freeze() {
+		this.recoveryUntil = 0;
+		if (this.stale) return;
+		this.stale = true;
+		this.interrupt();
+	}
+	loop = () => {
 		if (!this.running) return;
+		const now = performance.now();
+		this.checkActivity(now);
 		if (!document.hidden && now - this.lastInference >= CONFIG.inferenceInterval && this.video.currentTime !== this.lastVideoTime) {
 			this.lastInference = now;
 			this.lastVideoTime = this.video.currentTime;
 			this.tracker.detect(this.video, now);
 		}
-		if (now - this.lastResult > CONFIG.lossMs && !this.stale) {
-			this.stale = true;
-			this.interrupt();
-		}
+		if (document.hidden || !this.recoveryUntil && now - this.lastResult > CONFIG.lossMs) this.freeze();
 		this.animation = requestAnimationFrame(this.loop);
 	};
 	stop() {
 		const wasRunning = this.running;
 		this.generation++;
 		this.running = false;
+		this.recoveryUntil = 0;
 		cancelAnimationFrame(this.animation);
 		this.tracker.stop();
 		this.camera.stop();
@@ -1137,6 +1085,7 @@ var EDGES = [
 	[19, 20]
 ];
 function thumbFeedback(state) {
+	if (state.retreating) return state.action === "cancel" ? "取消进度回退中" : "确认进度回退中";
 	if (state.action === "cancel" && state.phase === "confirming") return `右手拇指向下 · 取消 ${Math.round(state.progress * 100)}%`;
 	if (state.action === "cancel" && state.phase === "sent") return "已发送取消请求 · 恢复原位置";
 	switch (state.phase) {
@@ -1145,10 +1094,10 @@ function thumbFeedback(state) {
 		case "ambiguous": return "右手身份不明确 · 请分开双手";
 		case "waiting": return "先选择物品，调整后松手保留预览";
 		case "blocked": return "请先结束拖动或缩放，等待放置检查";
-		case "neutral": return "请先放下拇指，再重新竖起确认";
+		case "neutral": return "拇指向上确认，向下取消";
 		case "confirming": return `右手竖拇指 · 确认 ${Math.round(state.progress * 100)}%`;
 		case "sent": return "已发送放置确认 · 结果见房间提示";
-		default: return "右手拇指向上确认、向下取消，四指收拢，保持约 0.5 秒";
+		default: return "右手拇指向上确认、向下取消，四指收拢，保持 1 秒";
 	}
 }
 function drawHandFeedback(canvas, frame, gesture, source) {

@@ -11,8 +11,8 @@ export function leftHandText(left, {busy = false, rightHeld = false} = {}) {
   switch (left.phase) {
     case 'uncertain': return '左手不稳，让手掌朝向摄像头';
     case 'ambiguous': return '分不清左右手，请分开双手';
-    case 'blocked': return busy ? '操作结束后张掌再选模式' : rightHeld ? '先松开右手再选模式' : '左手已识别';
-    case 'neutral': return '先张开左手，再比 1 / 2 / 3 / 4';
+    case 'blocked': return busy ? '操作结束后可选模式' : rightHeld ? '先松开右手再选模式' : '左手已识别';
+    case 'neutral': return '直接比 1 / 2 / 3 / 4';
     case 'pose': return '比 1 / 2 / 3 / 4；3 为拇食指成圈，其余三指伸出';
     case 'confirming': return `左手 ${left.digit} → ${target} ${Math.round(left.progress * 100)}%`;
     case 'selected': return `左手 ${left.digit} → ${target}`;
@@ -20,16 +20,16 @@ export function leftHandText(left, {busy = false, rightHeld = false} = {}) {
   }
 }
 
-// 两种入口共用双手信号，保留左手环绕与双手缩放。
+// 两种入口共用双手信号，支持右手环绕与双手缩放。
 export function inputFrame(lib, frame) {
   return lib.gesturePayload(frame);
 }
 
 // 骨架只在本页绘制；跨窗口协议只发送必要的控制信号。
 export function createGestureCamera({lib, video, canvas, input, port, ui, clock = performance}) {
-  let runtime = null, on = false;
+  let runtime = null, on = false, generation = 0;
   function feedback(frame, lifecycle = 'tracking') {
-    ui.feedback?.({frame, lifecycle, mode: port.mode?.() || 'move', active: !!input.active, dual: !!input.dual,
+    ui.feedback?.({frame, lifecycle, mode: port.mode?.() || 'move', active: !!input.active, orbiting: !!input.active && input.kind === 'view', dual: !!input.dual,
       busy: port.busy(), target: port.confirmationTarget()});
   }
   function clearFeedback() {
@@ -47,6 +47,7 @@ export function createGestureCamera({lib, video, canvas, input, port, ui, clock 
   }
   const callbacks = {
     canSwitch: () => port.canSwitch(),
+    currentMode: () => port.mode(),
     confirmationTarget: () => port.confirmationTarget(),
     frame(frame, sampleTime, tracking) {
       if (frame.modeSelection) requestMode(DIGIT_MODES[frame.modeSelection], true);
@@ -70,16 +71,18 @@ export function createGestureCamera({lib, video, canvas, input, port, ui, clock 
     get on() {return on;},
     requestMode,
     async start() {
+      const attempt = ++generation;
       runtime ??= new lib.GestureRuntime(video, callbacks);
       on = true;
       ui.status('正在开启摄像头…');
       feedback(null, 'starting');
       const started = await runtime.start();
+      if (attempt !== generation) return false;
       if (!started) {on = false; return false;}
       ui.status('');
       feedback(null);
       return true;
     },
-    stop() {on = false; runtime?.stop();},
+    stop() {generation++; on = false; runtime?.stop();},
   };
 }

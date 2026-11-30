@@ -206,7 +206,7 @@ export function mountJoysticks(stage, actions) {
       panel.querySelector('.rc-rotate-label').textContent = wall ? '朝向随墙面' : '旋转';
       dial.title = wall ? '壁挂物的朝向随墙面，使用换墙调整' : '沿圆盘拖动旋转，也可使用左右方向键';
       const landing = typeof state.landing === 'string' ? state.landing : '';
-      const landingText = landing ? `落点：${landing}` : '确认后落下';
+      const landingText = state.landingDeferred ? '松手后检查落点' : landing ? `落点：${landing}` : '确认后落下';
       if (landingHint.textContent !== landingText) landingHint.textContent = landingText;
       landingHint.title = landingHint.textContent;
       lift.title = wall ? '壁挂物品使用左侧摇杆沿墙升降' : '上下拖动升降，松手即停；也可按住上下方向键';

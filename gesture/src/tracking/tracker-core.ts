@@ -30,7 +30,11 @@ export class Tracker {
         else fail(event.data.error);
       };
       worker.onerror = event => fail(event.message);
-      worker.postMessage({ type: 'init', ...this.options.resources() });
+      try {
+        worker.postMessage({ type: 'init', ...this.options.resources() });
+      } catch (error) {
+        fail(error instanceof Error ? error.message : String(error));
+      }
     });
   }
   async detect(video: HTMLVideoElement, timestamp: number) {

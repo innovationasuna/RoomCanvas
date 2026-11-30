@@ -12,9 +12,9 @@ export class CameraSource {
     } });
     if (generation !== this.generation) { stream.getTracks().forEach(t => t.stop()); return false; }
     this.stream = stream;
-    for (const track of stream.getVideoTracks()) track.addEventListener('ended', () => this.onDisconnect?.(), { once: true });
+    for (const track of stream.getVideoTracks()) track.addEventListener('ended', () => { if (generation === this.generation) this.onDisconnect?.(); }, { once: true });
     this.video.srcObject = stream;
-    try { await this.video.play(); } catch (error) { this.stop(); throw error; }
+    try { await this.video.play(); } catch (error) { if (generation !== this.generation) return false; this.stop(); throw error; }
     return generation === this.generation;
   }
   stop() { this.generation++; this.stream?.getTracks().forEach(t => t.stop()); this.stream = undefined; this.video.srcObject = null; }

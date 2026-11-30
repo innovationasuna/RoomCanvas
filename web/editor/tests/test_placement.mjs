@@ -52,6 +52,25 @@ test('support moves carry visible payloads and leave stored payloads untouched',
   assert.deepEqual(placement.carry('table', hidden, next).moved, []);
 });
 
+test('a held table carries its original riders without picking up new objects as it passes', () => {
+  const {placement, layout} = inventorySupportFixture();
+  const start = structuredClone(layout);
+  start.table.x = 2;
+  const states = new Map(Object.keys(start).map(id => [id, placement.assess(id, start)]));
+  const underPayload = structuredClone(start);
+  underPayload.table.x = 0;
+  placement.carry('table', start, underPayload, states);
+  assert.equal(placement.assess('payload', underPayload).support, 'table');
+  const past = structuredClone(underPayload);
+  past.table.x = -.5;
+  assert.deepEqual(placement.carry('table', underPayload, past, states).moved, ['table']);
+  assert.deepEqual(past.payload, start.payload);
+
+  const regrab = new Map(Object.keys(underPayload).map(id => [id, placement.assess(id, underPayload)]));
+  assert.deepEqual(placement.carry('table', underPayload, past, regrab).moved, ['table', 'payload']);
+  assert.equal(past.payload.x, -.5);
+});
+
 test('carryPose preserves explicit visibility and does not add it to old poses', () => {
   const parent = {x: 0, y: 0, z: 0, yaw: 0}, child = {...parent, visible: false};
   const next = {...parent, x: 1};

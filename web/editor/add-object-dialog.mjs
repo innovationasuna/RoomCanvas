@@ -36,7 +36,7 @@ export function mountAddObject({onReady, toast}) {
       const at = order.indexOf(item.dataset.step), now = order.indexOf(step);
       item.dataset.state = at < now ? 'done' : at === now ? 'current' : '';
     }
-    if (step !== 'size') closeViewer();
+    if (step !== 'size') {sizeRequest++; closeViewer();}
   }
   function cardState(text, title = '添加物品') {
     $('#add-object-label').textContent = title;
@@ -224,14 +224,14 @@ export function mountAddObject({onReady, toast}) {
     $('#add-size-note').textContent = '正在读取模型…';
     try {
       const asset = await readAsset(session.run);
-      if (session !== state || request !== sizeRequest) return;
+      if (session !== state || request !== sizeRequest || state.step !== 'size') return;
       state.asset = asset;
       const saved = savedMeasurement(asset);
       if (saved) {$('#add-axis').value = saved.axis; $('#add-meters').value = String(+saved.meters.toFixed(3));}
       describeSize();
-      await openViewer(session.run, asset.base, asset.manifest_url, asset.capabilities);
+      if (dialog.open) await openViewer(session.run, asset.base, asset.manifest_url, asset.capabilities);
     } catch (error) {
-      if (session !== state || request !== sizeRequest) return;
+      if (session !== state || request !== sizeRequest || state.step !== 'size') return;
       closeViewer();
       $('#add-cover-note').textContent = '';
       $('#add-size-note').textContent = `未能读取${state.asset ? '模型预览' : '物品尺寸'}：${error.message}`;
@@ -426,8 +426,8 @@ export function mountAddObject({onReady, toast}) {
   $('#add-build-again').onclick = reset;
 
   card.onclick = () => {
-    if (state.step === 'size' && state.run && !viewer) void openSize();
     dialog.showModal();
+    if (state.step === 'size' && state.run && !viewer) void openSize();
   };
   dialog.addEventListener('close', () => {
     if (state.step === 'size') {sizeRequest++; closeViewer();}

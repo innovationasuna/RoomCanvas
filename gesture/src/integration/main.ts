@@ -18,17 +18,18 @@ let session = '', sceneOrigin = '', sequence = 0, acknowledged = 0, ready = fals
 let cameraGeneration = 0;
 let sceneState: ReturnType<typeof parseSceneState> = null;
 let pendingMode: number | null = null;
-function canSwitch() { return ready && !!sceneState && !sceneState.busy && sceneState.phase === 'idle'; }
+function canSwitch() { return pendingMode === null && ready && !!sceneState && !sceneState.busy && sceneState.phase === 'idle'; }
 function confirmationTarget() {
   const supported = ready && !!sceneState?.capabilities?.includes('thumb-confirm-v1');
   return {previewId: supported ? sceneState?.previewId ?? null : null,
+    allowCancel: !!sceneState?.capabilities?.includes('thumb-cancel-v1'),
     allowed: supported && sceneState?.canConfirm === true && pendingMode === null};
 }
 function supportsMode(mode: string) {
   return !!sceneState?.capabilities?.includes('dual-hand-v2') || ['move','rotate','view'].includes(mode);
 }
 function requestMode(mode: string, gesture = false) {
-  if (!supportsMode(mode) || !canSwitch() || pendingMode !== null || mode === sceneState?.mode) return;
+  if (!supportsMode(mode) || !canSwitch() || mode === sceneState?.mode) return;
   runtime.interrupt(false,gesture); send({ type: 'mode', mode }); pendingMode = sequence;
 }
 const leftStatus = (text: string, progress=0) => {
@@ -44,6 +45,7 @@ function send(body: Record<string, unknown>) {
 }
 const runtime = new GestureRuntime(video, {
   canSwitch,
+  currentMode: () => sceneState?.mode,
   confirmationTarget,
   frame(frame, sampleTime, tracking) {
     if (frame.modeSelection) requestMode(NUMBER_MODES[frame.modeSelection],true);
@@ -63,14 +65,14 @@ const runtime = new GestureRuntime(video, {
     drawHandFeedback(skeleton,tracking,frame,video);
     status(`${frame.operator ? '右手已识别' : '右手未识别'} · 推理 ${tracking.inferenceMs.toFixed(0)} ms`);
     leftStatus(frame.leftDetection.digit && !supportsMode(NUMBER_MODES[frame.leftDetection.digit]) ?
-      '当前场景不支持这个模式，请更新编辑器' : numberFeedback(frame.leftDetection),frame.leftDetection.progress);
+      '当前场景不支持这个模式，请更新编辑器' : numberFeedback(frame.leftDetection),frame.leftDetection.phase === 'confirming' && frame.leftDetection.digit && supportsMode(NUMBER_MODES[frame.leftDetection.digit]) ? frame.leftDetection.progress : 0);
     rightStatus(sceneState?.capabilities?.includes('thumb-confirm-v1') ? thumbFeedback(frame.rightConfirmation) :
       '当前场景不支持竖拇指确认，请使用放置按钮',frame.rightConfirmation.progress);
   },
   interrupted(cancelPending) {
     clearSkeleton();
-    leftStatus(stop.disabled ? '左手检测未开启' : '检测已暂停，请先张掌再选择模式');
-    rightStatus(stop.disabled ? '右手确认检测未开启' : '检测已暂停，请放下拇指后再确认');
+    leftStatus(stop.disabled ? '左手检测未开启' : '检测已暂停，恢复后可直接选择模式');
+    rightStatus(stop.disabled ? '右手确认检测未开启' : '检测已暂停，恢复后可直接确认');
     if (cancelPending) send({ type: 'stop' });
     else if (ready) send({ type: 'frame', sampleTime: performance.timeOrigin + performance.now(),
       frame: { interrupted: true, helperInterrupted: true, ambiguous: false } });
@@ -103,16 +105,16 @@ window.addEventListener('message', event => {
   if (pendingMode !== null && state.sequence >= pendingMode) pendingMode = null;
   start.disabled = !state.layoutReady || !stop.disabled;
   modeButtons.forEach(b => {
-    b.disabled = !canSwitch() || pendingMode !== null || !supportsMode(b.dataset.mode!);
+    b.disabled = !canSwitch() || !supportsMode(b.dataset.mode!);
     b.setAttribute('aria-pressed', String(b.dataset.mode === state.mode));
   });
   $('scene-status').textContent = state.layoutReady ? state.message : '请等待下方 RoomCanvas 房间加载完成。';
   $('gesture-help').textContent = ({
-    move:'右手捏住物品沿平面移动，保持当前高度；松手保留预览，竖拇指约 0.5 秒确认放置。',
+    move:'右手捏住物品沿平面移动，保持当前高度；松手保留预览，竖拇指约 1 秒确认放置。',
     height:'右手捏住物品升降；松手保持悬空，切换 1 可继续平移；确认后才落下。',
     scale:'数字 3：拇食指成圈，其余三指伸出。选中后先松手，再双手捏合拉开或靠近缩放场景。',
     rotate:'右手横移一画面宽度旋转 1080°；松手保留预览，竖拇指确认。',
-    view:'左手捏合环绕；双手捏合拉开或靠近缩放场景。',
+    view:'右手在空处捏合 0.5 秒后可环绕；双手捏合拉开或靠近缩放场景。',
   })[state.mode];
   if (!state.capabilities?.includes('dual-hand-v2')) {
     $('gesture-help').textContent = state.mode === 'view' ? '旧版观察：右手两指捏合环绕、三指合拢平移。' :

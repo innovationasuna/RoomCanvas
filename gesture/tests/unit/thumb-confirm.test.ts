@@ -32,10 +32,6 @@ function hold(s: ThumbConfirmSelector, from = 0, target: string | null = 'chair-
   }
   return events;
 }
-function neutral(s: ThumbConfirmSelector, from: number) {
-  for (const t of [from, from + 100, from + 150]) process(s, t, [hand()]);
-}
-
 describe('右手竖拇指手型', () => {
   it('识别拇指朝上、四指自然收拢，允许侧掌、镜像、尺度和小幅倾斜', () => {
     expect(isRightThumbsUp(thumbsUp())).toBe(true);
@@ -85,62 +81,30 @@ describe('右手竖拇指手型', () => {
 });
 
 describe('确认计时与当前预览', () => {
-  it('稳定 500ms 后确认一次，持续手型不重复；放下后可再次确认', () => {
+  it('直接累计1 秒，每次持续手势只发送一次', () => {
     const s = new ThumbConfirmSelector();
-    for (const t of [0, 100, 200]) expect(process(s, t)).toBeNull();
-    expect(s.state.progress).toBe(.4);
-    for (const t of [300, 400, 499]) expect(process(s, t)).toBeNull();
-    expect(process(s, 500)).toBe('chair-1'); expect(s.state.phase).toBe('sent');
-    expect(hold(s, 600)).toEqual([]);
-    neutral(s, 1200); expect(hold(s, 1400)).toEqual(['chair-1']);
+    process(s, 0, undefined, null);
+    expect(hold(s, 100)).toEqual(['chair-1']);
+    expect(hold(s, 1200)).toEqual([]);
+    expect(hold(s, 2300, 'chair-2')).toEqual(['chair-2']);
   });
-  it('短暂手型变化重新计时，不能累计前一段进度', () => {
+  it('缺失等速回退，反向双倍回退，归零后累计取消', () => {
     const s = new ThumbConfirmSelector();
-    for (const t of [0, 100, 200, 300]) process(s, t);
-    process(s, 350, [hand()]);
-    for (const t of [400, 500, 600, 700, 800, 899]) expect(process(s, t)).toBeNull();
-    expect(process(s, 900)).toBe('chair-1');
-  });
-  it('拖动或检查期间不计时，结束后必须重新保持完整时长', () => {
-    const s = new ThumbConfirmSelector();
-    for (const t of [0, 100, 200, 300, 400]) process(s, t);
-    expect(hold(s, 500, 'chair-1', false)).toEqual([]);
-    expect(s.state.phase).toBe('blocked');
-    for (const t of [1100, 1200, 1300, 1400, 1500]) expect(process(s, t)).toBeNull();
-    expect(process(s, 1600)).toBe('chair-1');
-  });
-  it('没有预览或更换预览时不补发旧手势', () => {
-    const s = new ThumbConfirmSelector();
-    expect(hold(s, 0, null)).toEqual([]); expect(hold(s, 600)).toEqual([]);
-    neutral(s, 1200);
-    for (const t of [1400, 1500, 1600, 1700, 1800]) process(s, t);
-    expect(hold(s, 1900, 'chair-2')).toEqual([]); expect(s.state.phase).toBe('neutral');
-    for (const t of [2500, 2600, 2650]) process(s, t, [hand()], 'chair-2');
-    expect(hold(s, 2700, 'chair-2')).toEqual(['chair-2']);
-  });
-  it('丢手、低分、双右手候选或手腕跳变均打断，恢复后先放下拇指', () => {
-    const jumped = thumbsUp(); jumped.landmarks = jumped.landmarks.map(p => ({ ...p, x: p.x + .25 }));
-    for (const hands of [[], [{ ...thumbsUp(), score: .7 }], [thumbsUp(), thumbsUp()], [jumped]]) {
-      const s = new ThumbConfirmSelector();
-      for (const t of [0, 100, 200, 300, 400]) process(s, t);
-      expect(process(s, 450, hands)).toBeNull();
-      expect(hold(s, 500)).toEqual([]);
-      neutral(s, 1100); expect(hold(s, 1300)).toEqual(['chair-1']);
-    }
-  });
-  it('无中间帧的长停顿、乱序及显式中断也不能续用计时', () => {
-    for (const interrupt of ['gap', 'backwards', 'reset']) {
-      const s = new ThumbConfirmSelector();
-      for (const t of [0, 100, 200, 300, 400]) process(s, t);
-      if (interrupt === 'reset') s.reset();
-      if (interrupt === 'backwards') process(s, 350);
-      expect(hold(s, interrupt === 'gap' ? 700 : 500)).toEqual([]);
-    }
+    for (let t = 0; t <= 600; t += 100) process(s, t);
+    process(s, 700, []);
+    expect(s.state.progress).toBe(.5);
+    const down = thumbsUp();
+    down.landmarks = down.landmarks.map(p => ({...p, y: 1 - p.y}));
+    process(s, 800, [down]);
+    expect(s.state.progress).toBe(.3);
+    for (let t = 900; t <= 1900; t += 100) expect(process(s, t, [down])).toBeNull();
+    expect(process(s, 1950, [down])).toBe('chair-1');
+    expect(s.state.action).toBe('cancel');
   });
   it('捏合转竖拇指先释放，再开始确认，左手环绕不受影响', () => {
     const s = new ThumbConfirmSelector(), engine = new GestureEngine(); engine.reset();
     const events = [], releases = [];
-    for (let t = 0; t <= 1200; t += 50) {
+    for (let t = 0; t <= 2700; t += 50) {
       const right = t < 200 ? hand() : t < 500 ? hand('Right', true) : thumbsUp();
       const left = hand('Left', t >= 200, .8), f = frame(t, [right, left]);
       const g = engine.process(f, 4 / 3);
@@ -151,12 +115,12 @@ describe('确认计时与当前预览', () => {
       if (event) events.push({ t, event, leftPinching: g.helper?.pinching });
     }
     expect(releases).toEqual([550]);
-    expect(events).toEqual([{ t: 1100, event: 'chair-1', leftPinching: true }]);
+    expect(events).toEqual([{ t: 1600, event: 'chair-1', leftPinching: true }]);
   });
   it('确认反馈区分等待、重新摆手、进度与已发送，不能把发送说成放置成功', () => {
     expect(thumbFeedback({ phase: 'confirming', progress: .6 })).toContain('60%');
     expect(thumbFeedback({ phase: 'sent', progress: 1 })).toContain('结果见房间提示');
-    expect(thumbFeedback({ phase: 'neutral', progress: 0 })).toContain('放下拇指');
+    expect(thumbFeedback({ phase: 'neutral', progress: 0 })).toContain('向上确认');
     expect(thumbFeedback({ phase: 'waiting', progress: 0 })).toContain('预览');
   });
 });
@@ -169,16 +133,24 @@ describe('右手拇指向下取消', () => {
   };
   const send = (s: ThumbConfirmSelector, t: number, hands = [down()], id: string | null = 'chair-1', allowed = true) =>
     s.process(frame(t, hands), 4 / 3, id, allowed);
-  it('向下稳定半秒只取消一次，向上不触发取消', () => {
+  it('仅支持确认的场景不会累计取消或发出取消请求', () => {
+    const selector = new ThumbConfirmSelector();
+    for (let t = 0; t <= 1500; t += 100) {
+      expect(selector.process(frame(t, [down()]), 4/3, 'chair', true, false)).toBeNull();
+      expect(selector.state.progress).toBe(0);
+      expect(selector.state.phase).toBe('pose');
+    }
+  });
+  it('向下稳定1 秒只取消一次，向上不触发取消', () => {
     const s = new ThumbConfirmSelector('down');
-    for (let t = 0; t < 500; t += 100) expect(send(s, t)).toBeNull();
+    for (let t = 0; t < 1000; t += 100) expect(send(s, t)).toBeNull();
     expect(s.state.action).toBe('cancel');
     expect(thumbFeedback(s.state)).toContain('取消');
-    expect(send(s, 500)).toBe('chair-1');
-    for (let t = 600; t <= 1500; t += 100) expect(send(s, t)).toBeNull();
+    expect(send(s, 1000)).toBe('chair-1');
+    for (let t = 1100; t <= 3500; t += 100) expect(send(s, t)).toBeNull();
     const up = new ThumbConfirmSelector('down');
     for (let t = 0; t <= 1000; t += 100) expect(send(up, t, [thumbsUp()])).toBeNull();
-    const confirm = new ThumbConfirmSelector();
+    const confirm = new ThumbConfirmSelector('up');
     for (let t = 0; t <= 1000; t += 100) expect(send(confirm, t)).toBeNull();
   });
   it('左手、张掌、低置信度、拖动和无预览不取消', () => {

@@ -70,14 +70,14 @@ test('the walk starts beside the bed, never on it', () => {
   assert.equal(body.free([10, 10]), false, 'a missing floor cannot be a safe starting position');
 });
 
-test('walking reserves mouse left clicks for objects and Shift + left drags for looking, while touch still works', t => {
+test('walking reserves mouse left clicks for objects and middle or Shift + left drags for looking, while touch still works', t => {
   const globals = ['document', 'window', 'cancelAnimationFrame'];
   const original = globals.map(key => Object.getOwnPropertyDescriptor(globalThis, key));
   const canvas = new EventTarget();
   canvas.getBoundingClientRect = () => ({left: 0, top: 0, width: 800, height: 600});
   canvas.setPointerCapture = () => {};
   Object.assign(globalThis, {document: new EventTarget(), window: new EventTarget(), cancelAnimationFrame() {}});
-  let walk, clicks = 0;
+  let walk, clicks = 0, exits = 0;
   t.after(() => {
     walk?.exit();
     globals.forEach((key, index) => {
@@ -85,10 +85,16 @@ test('walking reserves mouse left clicks for objects and Shift + left drags for 
     });
   });
   walk = createWalk(THREE, {canvas, room: room(), floorY: 0, bounds: {min: [-2, -1.5], max: [2, 1.5]},
-    solid: () => true, onChange() {}, onClick() {clicks++;}, onExit() {}});
+    solid: () => true, onChange() {}, onClick() {clicks++;}, onExit() {exits++;}});
   walk.enter();
   const pointer = (type, button, x = 100, y = 100, pointerType = 'mouse', shiftKey = false) => canvas.dispatchEvent(Object.assign(
     new Event(type, {cancelable: true}), {button, clientX: x, clientY: y, pointerId: 1, isPrimary: true, pointerType, shiftKey}));
+  document.closest = selector => selector.split(',').includes('dialog') ? {} : null;
+  const escape = Object.assign(new Event('keydown', {cancelable:true}), {code:'Escape'});
+  document.dispatchEvent(escape);
+  assert.equal(exits, 0, 'Escape in a modal must not exit the room walk');
+  assert.equal(escape.defaultPrevented, false, 'the modal retains Escape handling');
+  delete document.closest;
   const initial = walk.snapshot();
 
   pointer('pointerdown', 0); pointer('pointermove', 0, 180, 140); pointer('pointerup', 0, 180, 140);
@@ -98,15 +104,18 @@ test('walking reserves mouse left clicks for objects and Shift + left drags for 
   assert.equal(clicks, 1, 'left clicking still operates objects');
 
   pointer('pointerdown', 1); pointer('pointermove', 1, 180, 140); pointer('pointerup', 1, 180, 140);
-  assert.deepEqual(walk.snapshot(), initial, 'middle dragging must do nothing');
+  const middle = walk.snapshot();
+  assert.notEqual(middle.yaw, initial.yaw);
+  assert.notEqual(middle.pitch, initial.pitch);
+  assert.deepEqual(middle.position, initial.position);
   assert.equal(clicks, 1, 'middle clicking never operates an object');
 
   pointer('pointerdown', 0, 100, 100, 'mouse', true);
   pointer('pointermove', 0, 180, 140, 'mouse', true);
   pointer('pointerup', 0, 180, 140, 'mouse', true);
   const turned = walk.snapshot();
-  assert.notEqual(turned.yaw, initial.yaw);
-  assert.notEqual(turned.pitch, initial.pitch);
+  assert.notEqual(turned.yaw, middle.yaw);
+  assert.notEqual(turned.pitch, middle.pitch);
   assert.deepEqual(turned.position, initial.position, 'Shift + left dragging turns without translating');
   pointer('pointerdown', 1); pointer('pointerup', 1);
   assert.equal(clicks, 1, 'middle clicking never operates an object');

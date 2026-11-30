@@ -129,23 +129,29 @@ body {background:var(--rc-bg);font-size:14px}
 #rc-placement-demo .rc-imported-card:hover .rc-remove-object,#rc-placement-demo .rc-remove-object:focus-visible {opacity:1}
 #rc-placement-demo .rc-controls {position:absolute;inset:0 0 0 auto;width:var(--rc-inspector-width);min-height:0;max-height:none;overflow:hidden;padding:0;background:var(--rc-panel);border:0;border-left:1px solid #191c17;border-radius:0;box-shadow:none;display:flex;flex-direction:column;z-index:3}
 #rc-placement-demo .rc-panel-heading {display:flex;align-items:center;justify-content:space-between;min-height:52px;margin:0;padding:0 16px;border-bottom:1px solid var(--rc-line);font-size:13px;flex:none}
+#rc-placement-demo .rc-panel-heading {gap:10px;background:var(--rc-field);font-weight:600}
+#rc-placement-demo .rc-save-status {display:none;align-items:center;gap:5px;color:var(--rc-green);font-size:11px;font-weight:400}
+#rc-placement-demo[data-pending=true] .rc-save-status {display:inline-flex}
+#rc-placement-demo .rc-save-status::before {content:"";width:5px;height:5px;background:currentColor;border-radius:50%}
+#rc-placement-demo #close-inspector {margin-left:auto}
 #rc-placement-demo .rc-close {font-size:20px;padding:0;width:30px;min-height:30px}
 #rc-placement-demo .rc-inspector-body {flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:12px 16px;display:flex;flex-direction:column}
 #rc-placement-demo .rc-inspector-body > * {flex:none}
-#rc-placement-demo .rc-object-summary {display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:0 0 12px}
-#rc-placement-demo .rc-object-title {font-size:16px;font-weight:500;letter-spacing:0;color:var(--rc-text);margin:0;overflow-wrap:anywhere}
+#rc-placement-demo .rc-object-summary {display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:2px 0 16px}
+#rc-placement-demo .rc-object-title {font-size:19px;font-weight:600;letter-spacing:0;color:var(--rc-text);margin:0;overflow-wrap:anywhere}
 #rc-placement-demo .rc-object-size {display:block;flex:none;font-size:12px;line-height:1.6;margin:0;color:var(--rc-muted)}
 #rc-placement-demo .rc-inspector-section-heading {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
 #rc-placement-demo .rc-inspector-section-heading h3 {font-size:12px;font-weight:500;margin:0}
 #rc-placement-demo .rc-inspector-section-heading > span {font-size:11px;color:var(--rc-muted)}
 #rc-placement-demo .rc-object-dimensions {padding-bottom:10px}
-#rc-placement-demo .rc-object-dimensions dl {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0}
-#rc-placement-demo .rc-object-dimensions dl > div {display:flex;align-items:baseline;gap:7px}
+#rc-placement-demo .rc-object-dimensions dl {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;margin:0;padding:9px 0;border:1px solid var(--rc-line);border-radius:6px;background:var(--rc-field)}
+#rc-placement-demo .rc-object-dimensions dl > div {min-width:0;padding:0 10px}
+#rc-placement-demo .rc-object-dimensions dl > div + div {border-left:1px solid var(--rc-line)}
 #rc-placement-demo .rc-object-dimensions dt {font-size:11px;color:var(--rc-muted)}
-#rc-placement-demo .rc-object-dimensions dd {font-size:15px;line-height:1.5;font-variant-numeric:tabular-nums;margin:0}
-#rc-placement-demo .transform-section {padding:10px 0;border-top:1px solid var(--rc-line)}
-#rc-placement-demo .rc-pose-readouts {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 16px;margin:0}
-#rc-placement-demo .rc-pose-readouts > div {display:flex;align-items:baseline;justify-content:space-between;gap:6px}
+#rc-placement-demo .rc-object-dimensions dd {font-size:17px;line-height:1.4;font-weight:500;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;margin:0}
+#rc-placement-demo .transform-section {padding:5px 0 12px}
+#rc-placement-demo .rc-pose-readouts {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px;margin:0}
+#rc-placement-demo .rc-pose-readouts > div {display:flex;align-items:baseline;justify-content:space-between;gap:4px;min-width:0;padding:5px 0;border-bottom:1px solid var(--rc-line)}
 #rc-placement-demo .rc-pose-readouts dt {font-size:11px;line-height:1.5;color:var(--rc-muted);white-space:nowrap}
 #rc-placement-demo .rc-pose-readouts dd {display:flex;align-items:baseline;gap:6px;margin:0;min-width:0}
 #rc-placement-demo .rc-pose-readouts output {font-size:13px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
@@ -162,7 +168,7 @@ body {background:var(--rc-bg);font-size:14px}
 #rc-placement-demo .rc-inspector-transaction {flex:none;padding:12px 16px;background:var(--rc-field);border-top:1px solid var(--rc-line)}
 #rc-placement-demo .rc-inspector-transaction .rc-state {height:36px;line-height:18px;overflow:auto;margin-bottom:8px}
 #rc-placement-demo .rc-inspector-footer {margin:0 0 14px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-#rc-placement-demo .rc-inspector-footer :is(.rc-action,.rc-tool,.text-button) {grid-column:auto;display:flex;align-items:center;justify-content:center;gap:5px;background:var(--rc-field);border:1px solid var(--rc-line);border-radius:4px;font-size:12px;min-height:32px;color:var(--rc-text);padding:5px}
+#rc-placement-demo .rc-inspector-footer :is(.rc-action,.rc-tool,.text-button) {grid-column:auto;display:flex;align-items:center;justify-content:center;gap:5px;background:var(--rc-raised);box-shadow:inset 0 1px 0 #ffffff09;border:1px solid var(--rc-line);border-radius:6px;font-size:12px;min-height:34px;color:var(--rc-text);padding:5px}
 #rc-placement-demo .rc-inspector-footer svg {width:15px;height:15px}
 #rc-placement-demo .rc-continuous-tools {margin-top:auto;padding-top:14px;border-top:1px solid var(--rc-line)}
 #rc-placement-demo #legacy-selection-controls {padding-top:12px}
@@ -198,18 +204,45 @@ body {background:var(--rc-bg);font-size:14px}
 #rc-placement-demo .rc-move-control {grid-area:move}
 #rc-placement-demo .rc-rotate-control {grid-area:rotate}
 #rc-placement-demo .rc-lift-control {grid-area:lift}
-#rc-placement-demo .rc-move-stick,#rc-placement-demo .rc-rotate-dial {width:var(--rc-dial-size);height:var(--rc-dial-size);min-height:var(--rc-dial-size);border:1px solid var(--rc-control);background:var(--rc-field);color:var(--rc-text)}
-#rc-placement-demo .rc-stick-knob {background:var(--rc-raised);border:1px solid var(--rc-control);color:var(--rc-green);box-shadow:none}
-#rc-placement-demo .rc-dial-pointer {background:none}
-#rc-placement-demo .rc-stick-axis {background:var(--rc-line)}
-#rc-placement-demo .rc-joystick-label {font-size:12px;color:var(--rc-muted)}
-#rc-placement-demo .rc-lift-lever {position:relative;flex:1;width:72px;min-height:176px;padding:0;border:1px solid var(--rc-line);border-radius:5px;background:var(--rc-field);color:var(--rc-muted);touch-action:none;cursor:ns-resize}
+#rc-placement-demo .rc-joysticks {
+  --rc-instrument-face:linear-gradient(155deg,#383a34,#242620 72%);
+  --rc-instrument-grip:linear-gradient(165deg,#53554b,#373930 70%,#30322b);
+  --rc-grip-shadow:inset 0 1px 0 #ffffff20,0 2px 4px #0006;
+}
+#rc-placement-demo .rc-move-stick,#rc-placement-demo .rc-rotate-dial {
+  width:var(--rc-dial-size);height:var(--rc-dial-size);min-height:var(--rc-dial-size);
+  border:1px solid var(--rc-control);background:var(--rc-instrument-face);color:var(--rc-text);
+  box-shadow:inset 0 0 0 3px #20221d,inset 0 0 0 4px #56584d,0 2px 4px #0004;
+  cursor:grab;
+}
+#rc-placement-demo .rc-stick-knob {
+  position:relative;width:38px;height:38px;border:1px solid var(--rc-control);
+  background:var(--rc-instrument-grip);color:var(--rc-green);box-shadow:var(--rc-grip-shadow);
+}
+#rc-placement-demo .rc-rotate-dial::before {
+  content:"";position:absolute;inset:6px;border-radius:50%;pointer-events:none;
+  background:repeating-conic-gradient(from -1deg,#a6a899 0 1.5deg,transparent 1.5deg 15deg);
+  mask:radial-gradient(closest-side,transparent calc(100% - 4px),black calc(100% - 3px));
+}
+#rc-placement-demo .rc-dial-pointer {inset:11px}
+#rc-placement-demo .rc-dial-pointer::after {top:0;left:calc(50% - 1.5px);width:3px;height:9px;border-radius:2px}
+#rc-placement-demo .rc-stick-axis {background:var(--rc-control)}
+#rc-placement-demo .rc-joystick-label {font-size:12px;font-weight:500;color:var(--rc-text)}
+#rc-placement-demo .rc-lift-lever {
+  position:relative;flex:1;width:72px;min-height:176px;padding:0;
+  border:1px solid var(--rc-line);border-radius:10px;background:var(--rc-instrument-face);
+  box-shadow:inset 0 1px 0 #ffffff12,0 2px 4px #0003;color:var(--rc-muted);touch-action:none;cursor:ns-resize;
+}
+#rc-placement-demo .rc-lift-lever::before {
+  content:"";position:absolute;top:35px;bottom:35px;left:calc(50% - 13px);width:26px;pointer-events:none;
+  background:repeating-linear-gradient(to bottom,var(--rc-control) 0 1px,transparent 1px 9px);
+}
 #rc-placement-demo .rc-lift-end {position:absolute;left:0;right:0;text-align:center;font-size:11px;line-height:16px;pointer-events:none}
 #rc-placement-demo .rc-lift-top {top:9px}
 #rc-placement-demo .rc-lift-bottom {bottom:9px}
-#rc-placement-demo .rc-lift-track {position:absolute;top:32px;bottom:32px;left:calc(50% - 2px);width:4px;border-radius:2px;background:var(--rc-line);pointer-events:none}
+#rc-placement-demo .rc-lift-track {position:absolute;top:32px;bottom:32px;left:calc(50% - 2px);width:5px;border-radius:3px;background:#191b17;box-shadow:1px 0 0 #ffffff24;pointer-events:none}
 #rc-placement-demo .rc-lift-center {position:absolute;top:50%;left:10px;right:10px;height:1px;background:var(--rc-control);pointer-events:none}
-#rc-placement-demo .rc-lift-handle {position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:46px;height:28px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:1px solid var(--rc-control);border-radius:4px;background:var(--rc-raised);pointer-events:none}
+#rc-placement-demo .rc-lift-handle {position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:46px;height:28px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:1px solid var(--rc-control);border-radius:6px;background:var(--rc-instrument-grip);box-shadow:var(--rc-grip-shadow);pointer-events:none}
 #rc-placement-demo .rc-lift-handle i {display:block;width:18px;height:1px;background:var(--rc-green)}
 #rc-placement-demo .rc-joysticks[data-active=lift] .rc-lift-handle {border-color:var(--rc-green)}
 #rc-placement-demo .rc-joysticks[data-active=rotate] .rc-rotate-dial {border-color:var(--rc-green)}
@@ -306,35 +339,63 @@ body {background:var(--rc-bg);font-size:14px}
 #rc-placement-demo .rc-gesture-heading {display:flex;align-items:center;justify-content:space-between;min-height:52px;margin:0 -16px;padding:0 16px;border-bottom:1px solid var(--rc-line);font-size:14px;font-weight:500}
 #rc-placement-demo .rc-gesture-card video {display:block;border-radius:4px}
 #rc-placement-demo .rc-gesture-preview {border-radius:4px}
-#rc-placement-demo .rc-gesture-video-caption {position:absolute;bottom:8px;right:8px;padding:3px 7px;border-radius:3px;background:var(--rc-field);color:var(--rc-text);font-size:11px;pointer-events:none}
-#rc-placement-demo .rc-hand-states {display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:-4px;padding-bottom:16px;border-bottom:1px solid var(--rc-line)}
-#rc-placement-demo .rc-hand-states > div {display:flex;flex-direction:column;gap:7px;min-width:0}
-#rc-placement-demo .rc-hand-states span {font-size:11px;color:var(--rc-muted)}
-#rc-placement-demo .rc-hand-states strong {display:flex;align-items:center;gap:7px;font-size:13px;font-weight:500;color:var(--rc-muted)}
-#rc-placement-demo .rc-hand-states strong::before {content:'';width:6px;height:6px;flex:none;border-radius:50%;border:1px solid var(--rc-muted)}
-#rc-placement-demo .rc-hand-states [data-state=seen] strong {color:var(--rc-text)}
-#rc-placement-demo .rc-hand-states [data-state=seen] strong::before {background:var(--rc-green);border-color:var(--rc-green)}
-#rc-placement-demo .rc-hand-states [data-state=uncertain] strong {color:var(--rc-warn)}
-#rc-placement-demo .rc-hand-states [data-state=uncertain] strong::before {border-color:var(--rc-warn)}
+#rc-placement-demo .rc-hand-states {position:absolute;inset:auto 8px 8px;display:flex;justify-content:space-between;pointer-events:none}
+#rc-placement-demo .rc-hand-states > span {display:inline-flex;align-items:center;gap:6px;padding:4px 8px;border-radius:4px;background:rgb(24 25 22 / 88%);color:#fff;font-size:13px;font-weight:500;line-height:1.4}
+#rc-placement-demo .rc-hand-states > span::before {content:'';box-sizing:border-box;width:8px;height:8px;border:1.5px solid currentColor;border-radius:50%}
+#rc-placement-demo .rc-hand-states [data-state=seen]::before {background:var(--rc-green);border-color:var(--rc-green)}
+#rc-placement-demo .rc-hand-states [data-state=uncertain]::before {border-color:var(--rc-warn)}
 #rc-placement-demo .rc-gesture-section-heading {display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
 #rc-placement-demo .rc-gesture-section-heading h2 {margin:0;font-size:13px;font-weight:500}
 #rc-placement-demo .rc-gesture-modes {grid-template-columns:repeat(2,minmax(0,1fr));border-radius:4px;padding:0;gap:6px;background:none}
-#rc-placement-demo .rc-gesture-modes button {min-height:44px;align-items:center;justify-content:center;padding:0 12px;border:1px solid var(--rc-line);border-radius:4px;background:var(--rc-field);gap:10px;font-size:13px;line-height:1.2}
+#rc-placement-demo .rc-gesture-modes button {position:relative;isolation:isolate;overflow:hidden;min-height:44px;align-items:center;justify-content:center;padding:0 12px;border:1px solid var(--rc-line);border-radius:4px;background:var(--rc-field);gap:10px;font-size:13px;line-height:1.2}
 #rc-placement-demo .rc-gesture-modes b {font-size:12px}
-#rc-placement-demo .rc-gesture-modes button[aria-pressed=true] {background:var(--rc-active);border-color:var(--rc-green);box-shadow:none}
-#rc-placement-demo .rc-gesture-modes button[data-candidate=true]:not([aria-pressed=true]) {border-color:var(--rc-control);background:var(--rc-raised)}
+@property --rc-hold {
+  syntax:"<number>";
+  inherits:true;
+  initial-value:0;
+}
+#rc-placement-demo .rc-gesture-modes button {
+  --rc-hold:0;
+  transition:--rc-hold 320ms ease-out;
+}
+#rc-placement-demo .rc-gesture-modes button[data-candidate=true] {
+  --rc-hold:var(--hold-target, 0);
+  transition:--rc-hold 140ms linear;
+  border-color:var(--rc-control);
+}
+#rc-placement-demo .rc-gesture-modes button[aria-pressed=true] {
+  --rc-hold:1;
+  transition:--rc-hold 140ms linear;
+  color:var(--rc-green);background:var(--rc-active);border-color:var(--rc-green);box-shadow:none;
+}
+#rc-placement-demo .rc-gesture-modes .rc-mode-cube {
+  --morph:clamp(0, calc((var(--rc-hold) - .16) / .32), 1);
+  --spread:clamp(0, calc((var(--rc-hold) - .48) / .48), 1);
+  position:absolute;left:50%;top:50%;z-index:-1;pointer-events:none;
+  width:calc(24px + 18px * min(1, var(--rc-hold) / .48) + (max(180%, 200px) - 42px) * var(--spread));
+  height:auto;aspect-ratio:1;transform:translate(-50%,-50%);
+  color:var(--rc-green);fill:none;stroke:currentColor;stroke-width:1.6;
+  stroke-linejoin:round;stroke-linecap:round;opacity:0;
+
+}
+#rc-placement-demo .rc-mode-fill {fill:currentColor;stroke:currentColor;opacity:var(--morph)}
+#rc-placement-demo .rc-gesture-modes button[data-candidate=true] .rc-mode-cube {opacity:1;transition:none}
+#rc-placement-demo .rc-gesture-modes button[aria-pressed=true] .rc-mode-cube {
+  opacity:0;transition:opacity 950ms ease-out 140ms;
+}
+@media (prefers-reduced-motion:reduce) {
+  #rc-placement-demo .rc-gesture-modes button,
+  #rc-placement-demo .rc-gesture-modes button[aria-pressed=true] .rc-mode-cube {transition:none}
+}
 #rc-placement-demo .rc-gesture-instruction {margin:10px 0 0;min-height:38px;font-size:12px;line-height:1.7;color:var(--rc-muted)}
 #rc-placement-demo .rc-gesture-next {padding:14px;background:var(--rc-field);border-radius:4px}
-#rc-placement-demo .rc-gesture-next-label {font-size:11px;color:var(--rc-muted)}
-#rc-placement-demo .rc-gesture-next h2 {margin:6px 0 8px;font-size:15px;line-height:1.6;font-weight:500}
-#rc-placement-demo .rc-gesture-next p {margin:0;font-size:12px;line-height:1.8;color:var(--rc-muted)}
+#rc-placement-demo .rc-gesture-next h2 {margin:0;font-size:15px;line-height:1.6;font-weight:500}
 #rc-placement-demo .rc-gesture-next:is([data-state=active],[data-state=confirming],[data-state=submitted]) h2 {color:var(--rc-green)}
 #rc-placement-demo .rc-gesture-next[data-state=attention] h2 {color:var(--rc-warn)}
 #rc-placement-demo .rc-gesture-meter {margin-top:12px}
 #rc-placement-demo .rc-gesture-meter > div {display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:11px;color:var(--rc-muted);margin-bottom:8px}
 #rc-placement-demo .rc-gesture-meter output {color:var(--rc-green);font-variant-numeric:tabular-nums}
 #rc-placement-demo .rc-gesture-meter progress {display:block;appearance:none;width:100%;height:6px;border:0;border-radius:2px;overflow:hidden;background:var(--rc-line);accent-color:var(--rc-green)}
-#rc-placement-demo .rc-gesture-meter #gesture-progress {height:6px;border-radius:2px}
 #rc-placement-demo .rc-gesture-meter progress::-webkit-progress-bar {background:var(--rc-line)}
 #rc-placement-demo .rc-gesture-meter progress::-webkit-progress-value {background:var(--rc-green)}
 #rc-placement-demo .rc-gesture-meter progress::-moz-progress-bar {background:var(--rc-green)}

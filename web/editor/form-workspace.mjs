@@ -27,7 +27,7 @@ function createWorkspace() {
   const panelSurface = element('div', 'rc-panel-surface');
   panelSurface.setAttribute('aria-hidden', 'true'); stage.prepend(panelSurface);
   $('.rc-warehouse-dock').remove();
-  $('#viewport').setAttribute('aria-label', '三维房间。单击选择物品，拖动已选物品移动；按住Shift＋左键拖动旋转镜头，右键拖动平移，滚轮缩放。');
+  $('#viewport').setAttribute('aria-label', '三维房间。单击选择物品，拖动已选物品移动；右键拖动旋转镜头，中键或 Shift＋左键拖动平移，滚轮缩放。');
 
   // Project operations belong with the room name, not beside every everyday tool.
   const project = $('.rc-project'), title = project.querySelector('strong');
@@ -187,10 +187,10 @@ function createWorkspace() {
   $('#import-menu summary').textContent = '从已生成的模型添加';
 
   // Measurements and continuous tools stay visible; confirmation is pinned below the scroll area.
-  const inspectorHeading = element('div', 'rc-panel-heading', '<span>物品属性与操作</span><button type="button" class="rc-tool rc-close" id="close-inspector" aria-label="关闭物品详情">×</button>');
+  const inspectorHeading = element('div', 'rc-panel-heading', '<span>物品属性与操作</span><small class="rc-save-status">尚未保存</small><button type="button" class="rc-tool rc-close" id="close-inspector" aria-label="关闭物品详情">×</button>');
   const body = $('#selection-controls'); body.classList.add('rc-inspector-body');
   const summary = element('div', 'rc-object-summary'); summary.append($('#selected-name'), $('#selected-category'));
-  const dimensions = element('section', 'rc-object-dimensions', '<div class="rc-inspector-section-heading"><h3>模型尺寸</h3><span>米 · 宽 × 深 × 高</span></div><dl><div><dt>宽</dt><dd id="dimension-width">—</dd></div><div><dt>深</dt><dd id="dimension-depth">—</dd></div><div><dt>高</dt><dd id="dimension-height">—</dd></div></dl>');
+  const dimensions = element('section', 'rc-object-dimensions', '<div class="rc-inspector-section-heading"><h3>模型尺寸</h3><span>单位：米</span></div><dl><div><dt>宽</dt><dd id="dimension-width">—</dd></div><div><dt>深</dt><dd id="dimension-depth">—</dd></div><div><dt>高</dt><dd id="dimension-height">—</dd></div></dl>');
   const transform = $('.transform-section'), resetObject = $('#reset-object');
   const readouts = element('dl', 'rc-pose-readouts');
   for (const [id, label, unit] of [['offset-x', 'X', '米'], ['offset-z', 'Z', '米'], ['offset-y', '高度 Y', '米'], ['rotation', '角度', '']]) {
@@ -240,8 +240,8 @@ function createWorkspace() {
     <div class="rc-help-body">
       <div class="rc-help-grid">
         <section><h3>观察房间</h3><dl class="rc-help-controls">
-          <div><dt>Shift＋左键拖动</dt><dd>旋转镜头</dd></div>
-          <div><dt>右键拖动</dt><dd>平移视角</dd></div>
+          <div><dt>中键或 Shift＋左键拖动</dt><dd>平移视角</dd></div>
+          <div><dt>右键拖动</dt><dd>旋转镜头</dd></div>
           <div><dt>滚轮</dt><dd>放大 / 缩小</dd></div>
         </dl><p class="rc-help-note">“整体”找回全景，“俯视”看清布局；双击物品可拉近查看。</p></section>
         <section><h3>调整物品</h3><p>单击选中物品后直接拖动；旋转和升降使用右侧控件，松手后预览。</p><dl class="rc-help-controls">
@@ -252,7 +252,7 @@ function createWorkspace() {
         <section><h3>走进空间</h3><p>切换到“体验”可开合门窗。点“走进房间”开始漫游。</p><dl class="rc-help-controls">
           <div><dt><kbd>W A S D</kbd></dt><dd>走动</dd></div>
           <div><dt><kbd>Q</kbd> / <kbd>E</kbd></dt><dd>升高 / 降低视线</dd></div>
-          <div><dt>Shift＋左键拖动</dt><dd>转头</dd></div>
+          <div><dt>中键或 Shift＋左键拖动</dt><dd>转头</dd></div>
           <div><dt><kbd>Esc</kbd></dt><dd>退出漫游</dd></div>
         </dl><p class="rc-help-note">点右上角“在手机中打开”，再点“生成二维码”，用连到同一 Wi-Fi 的手机扫码查看布置。</p></section>
         <section><h3>完整工具与手势</h3><p>在左侧“设置”中选择“完整”，可以调整更多参数。</p><p>在左侧手势面板开启摄像头。左手比 1 / 2 / 3 / 4 切换动作，右手捏合调整物品。右手拇指向上保持约半秒确认，向下保持约半秒取消。</p></section>
@@ -314,31 +314,43 @@ function createWorkspace() {
   for (const panel of [library, gestureCard, inspector]) inputObserver.observe(panel, {attributes:true, attributeFilter:['hidden']});
   inputObserver.observe(importMenu, {attributes:true, attributeFilter:['hidden']});
   syncPanelInput();
+  let menuFrame = null;
+  const menuGeometry = menus.map(menu => ({
+    menu, panel: menu.querySelector(':scope > .rc-menu-panel'),
+    anchor: menu.querySelector('summary'), inRail: !!menu.closest('.rc-sidebar'),
+    excluded: menu === importMenu || !!menu.closest('.rc-environment-extra'),
+  }));
+  const setStyle = (node, property, value) => {
+    if (node.style[property] !== value) node.style[property] = value;
+  };
   function positionMenus() {
-    for (const menu of menus.filter(menu => menu.open)) {
-      const panel = menu.querySelector(':scope > .rc-menu-panel'); if (!panel) continue;
-      if (menu === importMenu || menu.closest('.rc-environment-extra')) continue;
-      const inRail = !!menu.closest('.rc-sidebar');
-      if (inRail) {
-        // Match the library's edges without taking space away from the WebGL viewport.
-        const bounds = stage.getBoundingClientRect();
-        panel.style.left = `${bounds.left}px`;
-        panel.style.top = `${bounds.top}px`;
-        panel.style.height = `${bounds.height}px`;
-        panel.style.maxHeight = `${bounds.height}px`;
-        continue;
+    if (menuFrame !== null) return;
+    menuFrame = requestAnimationFrame(() => {
+      menuFrame = null;
+      const open = menuGeometry.filter(item => item.menu.open && item.panel && !item.excluded);
+      const bounds = open.some(item => item.inRail) ? stage.getBoundingClientRect() : null;
+      const width = innerWidth, bottom = innerHeight - 12;
+      const measured = open.map(item => ({...item, rect: item.inRail ? bounds : item.anchor.getBoundingClientRect()}));
+      for (const {menu, panel, inRail, rect} of measured) {
+        if (inRail) {
+          setStyle(panel, 'left', rect.left + 'px');
+          setStyle(panel, 'top', rect.top + 'px');
+          setStyle(panel, 'height', rect.height + 'px');
+          setStyle(panel, 'maxHeight', rect.height + 'px');
+        } else {
+          const menuWidth = menu.id === 'project-menu' ? 256 : 320;
+          const left = Math.max(12, Math.min(rect.left, width - Math.min(menuWidth, width - 24) - 12));
+          setStyle(panel, 'width', Math.min(menuWidth, width - left - 12) + 'px');
+          setStyle(panel, 'maxHeight', Math.max(0, bottom - 12) + 'px');
+          setStyle(panel, 'left', left + 'px');
+        }
       }
-      const anchor = menu.querySelector('summary').getBoundingClientRect();
-      const topEdge = 12, bottomEdge = innerHeight - 12;
-      const menuWidth = menu.id === 'project-menu' ? 256 : 320;
-      const left = Math.max(12, Math.min(anchor.left, innerWidth - Math.min(menuWidth, innerWidth - 24) - 12));
-      panel.style.width = `${Math.min(menuWidth, innerWidth - left - 12)}px`;
-      panel.style.maxHeight = `${Math.max(0, bottomEdge - topEdge)}px`;
-      panel.style.left = `${left}px`;
-      const height = panel.getBoundingClientRect().height;
-      panel.style.top = `${Math.max(topEdge, Math.min(anchor.bottom + 8, bottomEdge - height))}px`;
-    }
+      // Width can change wrapping, so measure final heights together after all width writes.
+      const popovers = measured.filter(item => !item.inRail).map(item => ({...item, height: item.panel.getBoundingClientRect().height}));
+      for (const {panel, rect, height} of popovers) setStyle(panel, 'top', Math.max(12, Math.min(rect.bottom + 8, bottom - height)) + 'px');
+    });
   }
+  window.addEventListener('pagehide', () => {cancelAnimationFrame(menuFrame); menuFrame = null;});
   for (const menu of menus) {
     menu.addEventListener('toggle', () => {
       if (menu.id === 'light-menu') panels.setOpen('environment', menu.open);
@@ -389,27 +401,37 @@ function createWorkspace() {
     root.dataset.tool = tool;
   }
   const contentMotion = createContentMotion();
+  let renderedState = null;
+  const presentationNodes = new Map();
+  const presentation = selector => {
+    if (!presentationNodes.has(selector)) presentationNodes.set(selector, $(selector));
+    return presentationNodes.get(selector);
+  };
   function update(next) {
     const previous = state;
     state = {...state, ...next};
+    if (state.wall && root.dataset.tool !== 'move') setTool('move');
+    const current = {...state, guideDone, hints: root.dataset.hints};
+    if (renderedState && Object.keys(current).every(key => current[key] === renderedState[key])) return;
+    renderedState = current;
     root.dataset.selection = state.selected ? 'selected' : 'none'; root.dataset.pending = String(!!state.pending);
     root.dataset.wall = String(!!state.wall); root.dataset.ready = String(!!state.ready);
-    if (state.wall && root.dataset.tool !== 'move') setTool('move');
-    $('#exit-walk').hidden = state.mode !== 'walk'; walkButton.hidden = state.mode === 'walk';
-    $('.rc-panel-heading > span').textContent = state.pending ? '调整预览 · 尚未保存' : '物品属性与操作';
-    $('#view-caption').textContent = state.mode === 'walk' ? '室内漫游' : state.mode === 'preview' ? '空间体验' : state.view === 'top' ? '俯视布局' : '空间总览';
+    presentation('#exit-walk').hidden = state.mode !== 'walk'; walkButton.hidden = state.mode === 'walk';
+    presentation('.rc-panel-heading > span').textContent = state.pending ? '调整预览' : '物品属性与操作';
+    presentation('#view-caption').textContent = state.mode === 'walk' ? '室内漫游' : state.mode === 'preview' ? '空间体验' : state.view === 'top' ? '俯视布局' : '空间总览';
     guide.hidden = !state.ready || guideDone || root.dataset.hints === 'off' || state.mode !== 'edit';
     const step = state.pending ? 2 : state.selected ? 1 : 0;
-    $('#guide-step').textContent = ['开始布置', '已选中物品', '调整后确认'][step];
-    $('#guide-title').textContent = ['从一件物品开始', '试着换个位置', '满意了，就放在这里'][step];
-    $('#guide-copy').textContent = ['点选房间里的物品，或从物品库选择。', '拖动已选物品，或使用右侧连续拖动工具调整。选中本身不会改变位置。', '点击“确认放置”保存这次调整；不满意可取消，回到原位置。'][step];
+    presentation('#guide-step').textContent = ['开始布置', '已选中物品', '调整后确认'][step];
+    presentation('#guide-title').textContent = ['从一件物品开始', '试着换个位置', '满意了，就放在这里'][step];
+    presentation('#guide-copy').textContent = ['点选房间里的物品，或从物品库选择。', '拖动已选物品，或使用右侧连续拖动工具调整。选中本身不会改变位置。', '点击“确认放置”保存这次调整；不满意可取消，回到原位置。'][step];
     guide.querySelectorAll('.rc-guide-progress i').forEach((part, index) => part.classList.toggle('active', index <= step));
-    for (const id of ['list-toggle','clear-room','reset-layout','export-layout','import-layout','mobile-share']) $('#'+id).disabled = !state.ready;
-    filterLibrary();
+    for (const id of ['list-toggle','clear-room','reset-layout','export-layout','import-layout','mobile-share']) presentation('#'+id).disabled = !state.ready;
+    if (previous.ready !== state.ready) filterLibrary();
     if (previous.selected && state.selected && previous.selected !== state.selected) contentMotion.refresh([summary, dimensions, transform]);
-    if (!guide.hidden && (previous.pending !== state.pending || previous.selected !== state.selected)) contentMotion.refresh([$('#guide-title'), $('#guide-copy')]);
+    if (!guide.hidden && (previous.pending !== state.pending || previous.selected !== state.selected)) contentMotion.refresh([presentation('#guide-title'), presentation('#guide-copy')]);
   }
   update(state);
+  filterLibrary();
   return {
     update, filterLibrary, setTool, setGesturePanel,
     get gesturePanelOpen() {return !gestureCard.hidden;},

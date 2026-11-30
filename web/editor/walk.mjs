@@ -146,7 +146,7 @@ export function createWalk(THREE, {canvas, room, floorY, bounds, solid, queries,
     frame = requestAnimationFrame(tick);
   }
 
-  const typing = (event) => event.target.closest?.('input,select,textarea,[contenteditable="true"]');
+  const typing = (event) => event.target.closest?.('dialog,input,select,textarea,[contenteditable="true"]');
   function keydown(event) {
     if (typing(event) || event.metaKey || event.ctrlKey || event.altKey) return;
     if (event.code === 'Escape') {event.preventDefault(); onExit(); return;}
@@ -162,9 +162,9 @@ export function createWalk(THREE, {canvas, room, floorY, bounds, solid, queries,
     return {x: (event.clientX - rect.left) / rect.width * 2 - 1, y: -(event.clientY - rect.top) / rect.height * 2 + 1};
   };
   function pointerdown(event) {
-    if (event.button !== 0 || (event.pointerType !== 'touch' && !event.isPrimary) || drag) return;
+    if ((event.button !== 0 && event.button !== 1) || (event.pointerType !== 'touch' && !event.isPrimary) || drag) return;
     canvas.setPointerCapture?.(event.pointerId);
-    drag = {id: event.pointerId, button: event.button, look: event.shiftKey || event.pointerType === 'touch',
+    drag = {id: event.pointerId, button: event.button, look: event.button === 1 || event.shiftKey || event.pointerType === 'touch',
       x: event.clientX, y: event.clientY, px: event.clientX, py: event.clientY, moved: false};
   }
   function pointermove(event) {
