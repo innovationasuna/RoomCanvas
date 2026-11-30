@@ -12,7 +12,7 @@ function bridge() {
   const doc = { hidden: false, addEventListener() {} };
   const state = { busy: false, mode: 'height', selectedId: 'chair', layoutReady: true, phase: 'idle', message: '',
     previewId: 'p1', canConfirm: true, capabilities: ['thumb-confirm-v1'] };
-  const input = { active: false, dual: false, leftActive: false,
+  const input = { active: false, dual: false,
     reset() { calls.push('reset'); }, interrupt() { calls.push('interrupt'); }, input() { calls.push('frame'); } };
   const port = { input, state: () => state, confirm() { calls.push('confirm'); }, setMode() {}, stop() {} };
   const clock = { timeOrigin: 100000, now: () => 1000 };
@@ -72,10 +72,9 @@ test('隐藏、过期、未就绪、拖动、缩放和校验中都拒绝确认�
   assert.deepEqual(b.calls, ['reset', 'confirm']);
 });
 
-test('右手确认共用房间放置入口，不重置仍在环绕的左手', () => {
-  const b = bridge(); b.send({ type: 'hello' }); b.input.leftActive = true; b.state.phase = 'observing';
+test('右手确认调用房间放置入口一次', () => {
+  const b = bridge(); b.send({ type: 'hello' });
   b.send();
-  assert.equal(b.input.leftActive, true);
   assert.deepEqual(b.calls, ['reset', 'confirm']);
 });
 

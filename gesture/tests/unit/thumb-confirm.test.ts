@@ -86,7 +86,20 @@ describe('确认计时与当前预览', () => {
     process(s, 0, undefined, null);
     expect(hold(s, 100)).toEqual(['chair-1']);
     expect(hold(s, 1200)).toEqual([]);
-    expect(hold(s, 2300, 'chair-2')).toEqual(['chair-2']);
+    expect(hold(s, 2300, 'chair-2')).toEqual([]);
+  });
+  it('漏识一帧、确认目标暂不可用及丢手均不能重复确认，稳定放下 150ms 才能重试', () => {
+    const s = new ThumbConfirmSelector();
+    expect(hold(s)).toEqual(['chair-1']);
+    process(s, 1050, [hand()]);
+    expect(hold(s, 1100)).toEqual([]);
+    process(s, 2150, undefined, 'chair-1', false);
+    process(s, 2200, [], null);
+    expect(hold(s, 2600)).toEqual([]);
+    process(s, 3650, [hand()]);
+    process(s, 3750, [hand()]);
+    process(s, 3800, [hand()]);
+    expect(hold(s, 3900)).toEqual(['chair-1']);
   });
   it('缺失等速回退，反向双倍回退，归零后累计取消', () => {
     const s = new ThumbConfirmSelector();
