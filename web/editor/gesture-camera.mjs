@@ -59,7 +59,7 @@ export function createGestureCamera({lib, video, canvas, input, port, ui, clock 
       ui.right?.(!right ? '右手未识别' : right.pinching ? '右手捏合' : '右手已识别', !!right);
       const left = frame.leftDetection;
       ui.left?.(leftHandText(left, {busy: port.busy(), rightHeld: frame.rightHeld}), left.progress, left.detected);
-      if (canvas && tracking) lib.drawHandFeedback(canvas, tracking, frame, video);
+      if (canvas && tracking) lib.drawHandFeedback(canvas, tracking, frame, video, port.mode?.());
       if (frame.rightConfirmation) ui.confirm?.(lib.thumbFeedback(frame.rightConfirmation), frame.rightConfirmation.progress);
       feedback(frame);
     },

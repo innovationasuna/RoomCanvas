@@ -22,11 +22,13 @@ _PAGE = """<!doctype html>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>__LABEL__ — LiteReality live</title>
 <style>
+@import url("https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/lxgwwenkai-regular.css");
+:where(button,input,select,textarea,pre,code,kbd,samp) { font-family:inherit }
   :root{--bg:#14161a;--panel:#1b1e24;--line:#2c313a;--ink:#e9eaee;--dim:#9aa2ae;--accent:#5ab0ff;
         --ok:#49c26a;--warn:#f0a53c;--bad:#ef6a6a}
   *{box-sizing:border-box}
   html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);
-    font:13px/1.5 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
+    font:13px/1.5 Georgia, "Times New Roman", "Liberation Serif", "Noto Serif", "LXGW WenKai", KaiTi, serif;overflow:hidden}
   #wrap{display:grid;grid-template-columns:1fr 380px;height:100%}
   #stage{position:relative;min-width:0}
   canvas{display:block;width:100%;height:100%}
@@ -48,7 +50,7 @@ _PAGE = """<!doctype html>
                  background:#0d0f12}
   .ev .shots img:hover{border-color:var(--accent)}
   .ev .more{color:var(--dim);font-size:10px;align-self:center;padding-left:2px}
-  .ev .args{color:#8b93a0;font-size:11px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+  .ev .args{color:#8b93a0;font-size:11px;font-family:inherit;
             overflow-wrap:anywhere}
   #lightbox{position:fixed;inset:0;background:rgba(8,9,11,.9);z-index:50;display:none;
             align-items:center;justify-content:center;padding:28px;cursor:zoom-out}

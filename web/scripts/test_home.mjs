@@ -18,7 +18,7 @@ test('bedroom note counts the rebuilt objects separately from the two piano lids
 // Exercise the home module and reconstruction polling together with an in-memory DOM/API.
 test('room cards follow reconstruction state and persist confirmed removal', async () => {
   class Element {
-    constructor() {this.children = []; this.classList = {add() {}, remove() {}}; this.value = '';}
+    constructor() {this.children = []; this.dataset = {}; this.classList = {add() {}, remove() {}}; this.value = '';}
     append(...items) {for (const item of items) item.parent = this; this.children.push(...items);}
     querySelectorAll(selector) {return this.children.filter(item => `.${item.className}` === selector);}
     remove() {this.parent.children = this.parent.children.filter(item => item !== this);}
@@ -64,7 +64,7 @@ test('room cards follow reconstruction state and persist confirmed removal', asy
     assert.ok(help.includes(`标有“${enterLabel}”的房间卡片`));
     assert.equal(cards()[1].children[0].children[1].children[2].textContent, '实时查看');
     assert.equal(cards()[1].children[0].children[0].children[1].children[0].textContent, '正在重建');
-    const remove = cards()[0].children[1].children[1];
+    const remove = cards()[0].children[1].children[1].children[1];
     await remove.onclick(); assert.equal(deletes, 0);
     allow = true; failDelete = true;
     await remove.onclick(); assert.equal(cards()[0].children[2].textContent, '无法保存');
@@ -77,7 +77,7 @@ test('room cards follow reconstruction state and persist confirmed removal', asy
     await get('refresh-jobs').onclick(); await settle();
     assert.equal(cards().length, 1);
     assert.equal(cards()[0].children[0].href, `editor/?room=scan-${job.id}`);
-    await cards()[0].children[1].children[1].onclick(); await settle();
+    await cards()[0].children[1].children[1].children[1].onclick(); await settle();
     assert.equal(cards().length, 0);
     assert.equal(get('rooms').children.length, 8);
     assert.ok(get('rooms').children.every(item => item.className === 'room-empty'));

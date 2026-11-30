@@ -255,8 +255,10 @@ def build(scene_dir: Path, out: Path) -> None:
     doc = f"""<!doctype html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>{html.escape(title)}</title>
 <style>
+@import url("https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/lxgwwenkai-regular.css");
+:where(button,input,select,textarea,pre,code,kbd,samp) {{ font-family:inherit }}
 :root {{ color-scheme: light dark; }}
-body {{ font: 14px/1.5 -apple-system,Segoe UI,Roboto,sans-serif; margin:0; background:#0e0f12; color:#e6e6e6; }}
+body {{ font: 14px/1.5 Georgia, "Times New Roman", "Liberation Serif", "Noto Serif", "LXGW WenKai", KaiTi, serif; margin:0; background:#0e0f12; color:#e6e6e6; }}
 @media (prefers-color-scheme: light) {{ body {{ background:#fafafa; color:#1a1a1a; }} }}
 header {{ padding:18px 22px; border-bottom:1px solid #333; position:sticky; top:0; background:inherit; z-index:5; }}
 h1 {{ font-size:17px; margin:0 0 4px; }} .muted {{ opacity:.6; }}
@@ -266,14 +268,14 @@ main {{ padding:18px 22px; max-width:1100px; }}
 section {{ display:none; }} section.on {{ display:block; }}
 .ev {{ padding:5px 8px; border-left:3px solid #333; margin:3px 0; border-radius:3px; }}
 .ev.think {{ border-color:#8a6; font-style:italic; opacity:.92; }}
-.ev.tool {{ border-color:#59f; font-family:ui-monospace,monospace; font-size:12.5px; }}
+.ev.tool {{ border-color:#59f; font-family:inherit; font-size:12.5px; }}
 .ev.img {{ border-color:#c7a; }} .ev.start {{ border-color:#2d6cdf; }} .ev.end {{ border-color:#c55; margin-top:10px; }}
 .dt {{ display:inline-block; min-width:60px; opacity:.5; font-size:11px; }}
 .file {{ color:#e9a; }} .delta {{ color:#7c7; }} .hint {{ opacity:.65; }}
 .ev.img img {{ height:150px; margin:4px 6px 0 0; border-radius:5px; vertical-align:top; border:1px solid #333; }}
 .grid {{ display:flex; flex-wrap:wrap; gap:8px; }} .grid img {{ height:170px; border-radius:6px; border:1px solid #333; }}
 .summary {{ white-space:pre-wrap; opacity:.8; margin-top:6px; font-size:12.5px; }}
-.diff {{ font-family:ui-monospace,monospace; font-size:12px; overflow-x:auto; border:1px solid #333; border-radius:8px; }}
+.diff {{ font-family:inherit; font-size:12px; overflow-x:auto; border:1px solid #333; border-radius:8px; }}
 .dl {{ padding:0 8px; white-space:pre; }}
 .dl.add {{ background:rgba(80,200,120,.14); }} .dl.del {{ background:rgba(220,80,80,.14); }}
 .dl.hunk {{ background:#1d2430; color:#8bf; }}
@@ -285,7 +287,7 @@ section {{ display:none; }} section.on {{ display:block; }}
 .blk summary:hover {{ opacity:1; }}
 .blk pre {{ white-space:pre-wrap; word-break:break-word; margin:5px 0 0; padding:9px 11px;
   background:rgba(128,128,128,.10); border-radius:6px; max-height:460px; overflow:auto;
-  font-family:ui-monospace,monospace; font-size:11.5px; line-height:1.45; }}
+  font-family:inherit; font-size:11.5px; line-height:1.45; }}
 .blk.out pre {{ border-left:3px solid #4a8; }}
 #raw pre {{ white-space:pre-wrap; word-break:break-all; font-size:11px; }}
 </style></head><body>

@@ -23,7 +23,7 @@
 | 添加物品 | `editor/object-*.mjs`、`imported-objects.mjs`、`add-object*.mjs`、`import-materials.mjs` 管上传、重建、目录、测量与材质。 |
 | 服务和测试 | `scripts/serve.py` 是本机代理，`scripts/room_service.py` 提供服务器房间接口。房间清单、发布、封面及模型检查均在 `scripts/`，交互单测见 `editor/tests/`。 |
 
-拉丁字符使用随网页分发的 Manrope，中文使用系统字体。界面过渡最长 220 毫秒，系统启用「减少动态效果」后停用。编辑器最小高度 640 像素，独立手势页的 iframe 高度不足时可能裁掉物品库。[字体许可证](../../web/assets/fonts/manrope-OFL.txt)
+拉丁字符使用系统衬线字体，中文使用随网页分发的霞鹜文楷。常规界面过渡最长 220 毫秒，品牌文字依次轻跳变为金色，系统启用「减少动态效果」后停用。编辑器最小高度 640 像素，独立手势页的 iframe 高度不足时可能裁掉物品库。[字体许可证](../../web/assets/fonts/wenkai/OFL.txt)
 
 ## 房间目录与清单
 

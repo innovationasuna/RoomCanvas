@@ -23,7 +23,7 @@ import {mountJoysticks} from './joystick-ui.mjs';
 import {analogDelta} from './placement-motion.mjs';
 
 import {predictDrop, dropStart, dropVerdict, fallFraction} from './drop-placement.mjs';
-import {connectGestureBridge, GestureInput, observationPose} from './gesture-bridge.mjs';
+import {connectGestureBridge, GestureInput, observationPose, liftFromScreenDelta} from './gesture-bridge.mjs';
 import {createGestureCamera} from './gesture-camera.mjs';
 import {mountGestureFeedback} from './gesture-feedback.mjs';
 import {canGestureActivate, isExplicitExport} from './gesture-target.mjs';
@@ -865,19 +865,15 @@ const clippedByNear = (point, view = camera) => view.isPerspectiveCamera
   && -point.clone().applyMatrix4(view.matrixWorldInverse).z < view.near;
 
 function pick(clientX, clientY) {
+  return pickHit(clientX, clientY)?.object.userData.editorId || null;
+}
+
+function pickHit(clientX, clientY) {
   if (!ready) return null;
   camera.updateMatrixWorld();
   const rect = host.getBoundingClientRect();
   raycaster.setFromCamera(new THREE.Vector2((clientX - rect.left) / rect.width * 2 - 1, -(clientY - rect.top) / rect.height * 2 + 1), camera);
-  for (const hit of raycaster.intersectObject(room, true)) {
-    let visible = true;
-    for (let object = hit.object; object; object = object.parent) {if (!object.visible) visible = false;}
-    if (!visible || seeThrough(hit.object) || clippedByNear(hit.point)) continue;
-    const material = Array.isArray(hit.object.material) ? hit.object.material[hit.face.materialIndex] : hit.object.material;
-    if (material.clippingPlanes?.some((plane) => plane.distanceToPoint(hit.point) < 0)) continue;
-    return hit.object.userData.editorId || null;
-  }
-  return null;
+  return raycaster.intersectObject(room, true).find(hit => solidHit(hit) && !clippedByNear(hit.point));
 }
 
 // A ray hit on something shown and solid: not hidden, see-through or clipped away.
@@ -1509,7 +1505,9 @@ function followPointer(clientX, clientY, force = false, grab = null, planeY) {
   next[selected].yaw = layout[selected].yaw;
   next[selected].y = layout[selected].y;
   motionNotice = null;
-  const constrained = pending.gravity ? placement.constrain(selected, before, next, 'up') : target ? placement.settleAt(selected, next, point.y) : placement.constrain(selected, before, next, 'pointer');
+  const snapToSurface = gesture?.fromShelf || (target && !pending.gravity);
+  const constrained = snapToSurface ? placement.settleAt(selected, next, point.y) :
+    placement.constrain(selected, before, next, pending.gravity ? 'up' : 'pointer');
   const carried = constrained.ok ? placement.carry(selected, before, next, holdingFreeObject() ? placementStates : undefined) : constrained;
   if (!carried.ok) {
     layout = next;
@@ -1534,7 +1532,15 @@ function setMode(nextMode) {
   if (nextMode === 'walk' && !walk) return;
   if (pending && nextMode !== 'edit') {showToast('请先确认或取消当前调整，再进入体验'); return;}
   hideOpenHint();
-  if (nextMode !== 'edit') {cancelSession(false); select(null, false); warehouse.setOpen(false);}
+  if (nextMode !== mode) {
+    workspace.closeMenus();
+    if (mode === 'edit' && (gestureCamera?.on || $('#stop-gestures').disabled)) {
+      gestureStartAttempt++;
+      gestureCamera?.stop(); showGestures(false); gestureStatus('');
+      $('#stop-gestures').disabled = false;
+    }
+  }
+  if (nextMode !== 'edit') {cancelSession(false); select(null, false);}
   // Furniture is placed against the closed shapes; doors shut on the way back to arranging.
   else hinged?.closeAll();
   if (nextMode === 'walk' && !walk.active) {walkFrom = mode; enterWalk();}
@@ -1556,7 +1562,6 @@ function releaseOrbit() {controls.enabled = !analogActive && !walk?.active && !g
 
 // 漫游: the ceiling is shown (as in the room itself), gestures and the orbiting camera rest.
 function enterWalk() {
-  if (gestureCamera?.on) {gestureCamera.stop(); showGestures(false);}
   controls.enabled = false;
   for (const object of ceilingObjects) object.visible = true;
   renderer.shadowMap.needsUpdate = true;
@@ -1739,7 +1744,7 @@ function dragPlaneHeight(id) {
   return layout[id].visible === false ? floorY : new THREE.Box3().setFromObject(entities.get(id).group).min.y;
 }
 function startHandPreview(track, id) {
-  gesture = {...track, id, planeY: dragPlaneHeight(id)};
+  gesture = {...track, id, planeY: track.fromShelf ? undefined : dragPlaneHeight(id)};
   lockGestureModes(true);
   beginContinuousPreview(id);
 }
@@ -1779,6 +1784,17 @@ function rebaseGesture() {
   if (under) gesture.grab = {x:under.x - entity.origin.x - layout[gesture.id].x, z:under.z - entity.origin.z - layout[gesture.id].z};
 }
 const gesturePort = {
+  control: {
+    begin(hand) {
+      const {x, y} = handClient(hand), target = pinchTarget({x, y});
+      return target.kind === 'control' && joysticks?.beginHandDrag(target.element, {clientX:x, clientY:y});
+    },
+    update(hand) {
+      const {x, y} = handClient(hand);
+      return joysticks.updateHandDrag({clientX:x, clientY:y});
+    },
+    end() {joysticks?.endHandDrag();},
+  },
   blocked: () => !ready || !!falling || !!pointerStart?.moveObject || !!joystickBefore || !!pending?.placeWhenChecked,
   mode: () => gestureMode,
   canHoldOrbit(hand) {
@@ -1789,19 +1805,20 @@ const gesturePort = {
     const point = handClient(hand), target = pinchTarget(point);
     if (target.kind === 'control') {pressControl(target); return false;}
     if (target.kind === 'none') return false;
-    const track = {step: null, kind, start: {u: hand.u, v: hand.v}};
+    const track = {step: null, kind};
     if (target.kind === 'shelf') {
       if (kind !== 'move') {showToast('从物品库拖出请先切到移动模式（左手 1）'); return false;}
       if (pending?.id !== target.id && !canTakeAnotherPiece()) return false;
       // The piece hangs on the hand; it enters the room only when the hand does.
       warehouse.setOpen(false);
-      gesture = {...track, id: target.id, carrying: true};
+      gesture = {...track, id: target.id, carrying: true, fromShelf: true};
       lockGestureModes(true);
       handPointer.dataset.label = entities.get(target.id).name;
       $('#status').textContent = `拖着${entities.get(target.id).name} · 移进房间`;
       return true;
     }
-    let id = pick(point.x, point.y);
+    const hit = pickHit(point.x, point.y);
+    let id = hit?.object.userData.editorId;
     // A pinch on the preview, or on empty floor while there is one, keeps working on it.
     if (pending && (!id || id === pending.id)) id = pending.id;
     if (!id) {$('#status').textContent = '没有指到物品：指向物品或物品库卡片后再捏合'; return false;}
@@ -1811,6 +1828,15 @@ const gesturePort = {
     startHandPreview(track, id);
     const under = surfaceUnder(point), entity = entities.get(id);
     const grab = under && {x: under.x - entity.origin.x - layout[id].x, z: under.z - entity.origin.z - layout[id].z};
+    if (kind === 'height') {
+      const anchor = hit?.object.userData.editorId === id ? hit.point : new THREE.Box3().setFromObject(entity.group).getCenter(new THREE.Vector3());
+      const projection = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      gesture.lift = {
+        anchor: new THREE.Vector4(anchor.x, anchor.y, anchor.z, 1).applyMatrix4(projection),
+        up: new THREE.Vector4(0, 1, 0, 0).applyMatrix4(projection),
+        startY: point.y, viewportHeight: host.getBoundingClientRect().height,
+      };
+    }
     Object.assign(gesture, {grab, yaw: layout[id].yaw, height:layout[id].y || 0, lastHand:hand});
     $('#status').textContent = `${kind === 'move' ? '移动' : kind === 'height' ? '调整高度：' : '旋转'}${entity.name} · 松手保留预览，确认后放置`;
     return true;
@@ -1827,7 +1853,12 @@ const gesturePort = {
   },
   height(hand) {
     if (!gesture) return;
-    const {id, height, start} = gesture, y = height + (start.v - hand.v) * 3;
+    const {id, height, lift} = gesture;
+    const pixels = lift.startY - handClient(hand).y;
+    const delta = liftFromScreenDelta(lift.anchor, lift.up, 2 * pixels / lift.viewportHeight,
+      4.5 * pixels / (HAND_GAIN * innerHeight));
+    if (delta === null) return;
+    const y = height + delta;
     gestureStep(() => editObject(next => {next[id].y = y;}, y >= (layout[id].y || 0) ? 'up' : 'down'));
   },
   rotate(angle) {
@@ -1940,7 +1971,7 @@ const confirmationTarget = () => ({
   allowed: ready && !!pending && !falling && !pending.placeWhenChecked && !gesture && !gestureScale && !analogActive,
 });
 const gestureState = () => ({busy: !ready || !!falling || !!pending?.placeWhenChecked,
-  phase: falling || pending?.placeWhenChecked ? 'validating' : gesture ? 'preview' : gestureView || gestureScale ? 'observing' : 'idle'});
+  phase: falling || pending?.placeWhenChecked ? 'validating' : gesture || joystickBefore ? 'preview' : gestureView || gestureScale ? 'observing' : 'idle'});
 function setGestureMode(next) {
   gestureMode = next;
   gestureFeedbackPanel.setMode(next);
@@ -1966,14 +1997,13 @@ const handsOn = () => !!embedded || !!gestureCamera?.on;
 // The camera card: MediaPipe runs in a worker on this computer; no image leaves the browser.
 // vendor/vision links to gesture/public/vision; publish.py copies what it points to.
 const VISION = new URL('../vendor/vision/', import.meta.url);
-let gestureCamera = null;
+let gestureCamera = null, gestureStartAttempt = 0;
 const MOUSE_HELP = $('#interaction-help').textContent;
 function showGestures(on) {
   $('#rc-placement-demo').dataset.gesture = String(on);
   const button = $('#gesture-toggle');
   button.dataset.cameraActive = String(on);
   button.setAttribute('aria-label', on ? '手势控制，摄像头已开启' : '手势控制面板');
-  button.dataset.tooltip = on ? '手势已开启 · 打开 / 收起面板' : '手势 · 打开 / 收起面板';
   $('#stop-gestures').textContent = on ? '关闭手势与摄像头' : '开启手势与摄像头';
   gestureFeedbackPanel.update({lifecycle: on ? 'starting' : 'off', mode: gestureMode});
   if (on) setGestureMode(gestureMode);
@@ -1986,17 +2016,19 @@ function gestureStatus(text) {
   $('#gesture-status').textContent = text; $('#gesture-status').hidden = !text;
 }
 async function toggleGestures() {
-  if (embedded || $('#stop-gestures').disabled) return;
+  if (embedded || mode !== 'edit' || $('#stop-gestures').disabled) return;
   if (gestureCamera?.on) {
     gestureCamera.stop(); showGestures(false); gestureStatus(''); return;
   }
   const button = $('#stop-gestures');
   button.disabled = true;
+  const attempt = ++gestureStartAttempt;
   button.textContent = '正在开启摄像头…';
   gestureStatus('正在开启摄像头…');
   try {
     if (!gestureCamera) {
       const lib = await import('../vendor/gesture/gesture-runtime.js');
+      if (attempt !== gestureStartAttempt) return;
       lib.setVisionBase(VISION);
       gestureCamera = createGestureCamera({lib, video: $('#gesture-video'), canvas: $('#gesture-skeleton'), input: gestureInput, ui: {
         feedback: payload => gestureFeedbackPanel.update(payload),
@@ -2004,7 +2036,9 @@ async function toggleGestures() {
       }, port: {mode: () => gestureMode, setMode: setGestureMode, confirmationTarget, confirm: confirmSession, cancel: cancelSession, busy: () => gestureState().busy,
         canSwitch: () => {const state = gestureState(); return !state.busy && state.phase === 'idle';}}});
     }
-    if (await gestureCamera.start()) {
+    const started = await gestureCamera.start();
+    if (attempt !== gestureStartAttempt) return;
+    if (started) {
       showGestures(true);
       gestureFeedbackPanel.update({lifecycle: 'tracking', mode: gestureMode});
     } else {
@@ -2012,8 +2046,9 @@ async function toggleGestures() {
       showToast(`手势没有开启：${$('#gesture-status').textContent || '摄像头未就绪'}`);
     }
   } catch (error) {
+    if (attempt !== gestureStartAttempt) return;
     console.error(error); showGestures(false); showToast(`手势没有开启：${error.message || error}`);
-  } finally {button.disabled = false;}
+  } finally {if (attempt === gestureStartAttempt) button.disabled = false;}
 }
 $('#gesture-toggle').onclick = () => workspace.setGesturePanel(!workspace.gesturePanelOpen);
 $('#stop-gestures').onclick = () => void toggleGestures();

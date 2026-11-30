@@ -15,7 +15,7 @@ svg {width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.5;strok
 .replay-entry {margin-left:auto}
 main {width:100%;max-width:1600px;margin:0 auto;padding:36px 32px 32px;flex:1;min-height:0;display:flex;flex-direction:column}
 .page-heading {display:flex;align-items:flex-end;justify-content:space-between;gap:24px;margin-bottom:28px}
-h1 {margin:0;font-size:28px;line-height:1.4;font-weight:500;letter-spacing:-.5px}
+h1 {margin:0;font-size:clamp(28px, 3vw, 34px);line-height:1.3;font-weight:600}
 .lead {margin:8px 0 0;color:var(--rc-muted);font-size:14px}
 .room-count {margin:0 0 2px;color:var(--rc-muted);font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums}
 /* A native left-side scroll rail keeps mouse, touch and keyboard scrolling in sync. */
@@ -41,12 +41,12 @@ h1 {margin:0;font-size:28px;line-height:1.4;font-weight:500;letter-spacing:-.5px
 .room-overlay {position:absolute;inset:auto 0 0;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:28px 12px 10px;background:linear-gradient(transparent,rgba(0,0,0,.64));color:#fff}
 .room-facts {font-size:12px;line-height:1.4;font-variant-numeric:tabular-nums}
 .room-facts {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.room-open {grid-column:2;grid-row:1 / span 2;align-self:center;white-space:nowrap;font-size:16px;font-weight:600;line-height:1.5;color:var(--rc-muted);transition:color 140ms}
+.room-open {grid-column:2;grid-row:1 / span 2;align-self:center;white-space:nowrap;font-size:14px;font-weight:500;line-height:1.5;color:var(--rc-muted);transition:color 140ms}
 .room-status {display:inline-flex;align-items:center;gap:6px}
 .room-status::before {content:"";width:6px;height:6px;border-radius:50%;background:var(--rc-green)}
 .room-copy {display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;align-content:center;flex:1;padding:14px 16px}
 .room-title-row {grid-column:1;min-width:0}
-.room-title-row h2 {margin:0;font-size:16px;font-weight:600;line-height:1.5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;transition:color 140ms}
+.room-title-row h2 {margin:0;font-size:18px;font-weight:600;line-height:1.5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;transition:color 140ms}
 .room:is(:hover,:focus-within) :is(h2,.room-open) {color:var(--rc-green)}
 .room-note {grid-column:1;min-width:0;margin:0;color:var(--rc-muted);font-size:12px;line-height:1.7;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .room-building {background:var(--rc-field);color:var(--rc-green);border:1px solid var(--rc-line)}
@@ -57,8 +57,10 @@ h1 {margin:0;font-size:28px;line-height:1.4;font-weight:500;letter-spacing:-.5px
 .room-menu-toggle::-webkit-details-marker {display:none}
 .room-menu-toggle:hover,.room-menu[open] .room-menu-toggle {background:var(--rc-bg);border-color:var(--rc-green)}
 .room-menu-toggle svg {width:20px;height:20px;fill:currentColor;stroke:none}
-.room-delete {position:absolute;right:8px;top:46px;white-space:nowrap;min-width:116px;min-height:42px;padding:9px 16px;border:1px solid var(--rc-control);border-radius:6px;background:var(--rc-panel);box-shadow:0 6px 20px #0003;color:var(--rc-text);font-size:13px;text-align:left}
-.room-delete:hover {color:var(--rc-warn);background:var(--rc-field)}
+.room-menu-actions {display:grid;position:absolute;right:8px;top:46px;white-space:nowrap;min-width:116px;min-height:42px;padding:4px;border:1px solid var(--rc-control);border-radius:6px;background:var(--rc-panel);box-shadow:0 6px 20px #0003}
+.room-menu-actions button {padding:8px 12px;min-height:36px;border:0;border-radius:4px;background:transparent;color:var(--rc-text);font-size:14px;text-align:left}
+.room-menu-actions button:hover {background:var(--rc-field)}
+.room-menu-actions .room-delete:hover {color:var(--rc-warn);background:var(--rc-field)}
 .room-delete:disabled {opacity:.5;cursor:wait}
 .room-delete-error {margin:8px 0 0;font-size:12px}
 /* Empty cells occupy exactly the same cover and copy tracks as populated cards. */
@@ -92,7 +94,8 @@ h1 {margin:0;font-size:28px;line-height:1.4;font-weight:500;letter-spacing:-.5px
   .rooms {gap:24px 14px}
   .room-browser {padding-left:12px}
   .room-copy {padding:12px;column-gap:8px}
-  .room-title-row h2,.room-open,.room-empty-title {font-size:15px}
+  .room-title-row h2,.room-empty-title {font-size:16px}
+  .room-open {font-size:13px}
   .room-empty-copy {padding:12px}
   .room-overlay {padding:24px 8px 8px;gap:6px}
   .room-facts {font-size:11px}
@@ -134,7 +137,7 @@ h1 {margin:0;font-size:28px;line-height:1.4;font-weight:500;letter-spacing:-.5px
 .service-status {display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;background:var(--rc-bg);font-size:13px;margin-bottom:24px}
 .service-status .home-button {flex:none;padding:6px 10px;min-height:32px}
 #reconstruction-form > label {display:block;margin:20px 0 8px;font-weight:500}
-#reconstruction-name {width:100%;height:42px;padding:8px 12px;font:inherit;background:var(--rc-field);color:var(--rc-text);border:1px solid var(--rc-control);border-radius:4px}
+#reconstruction-name, #rename-name {width:100%;height:42px;padding:8px 12px;font:inherit;background:var(--rc-field);color:var(--rc-text);border:1px solid var(--rc-control);border-radius:4px}
 #reconstruction-name::placeholder {color:var(--rc-muted)}
 .scan-upload {padding:20px;background:var(--rc-bg);border:1px solid var(--rc-control);border-radius:4px}
 .scan-upload.dragging {outline:2px solid var(--rc-green)}
@@ -214,3 +217,7 @@ h1 {margin:0;font-size:28px;line-height:1.4;font-weight:500;letter-spacing:-.5px
   .cache-actions {flex-direction:column-reverse}
   .cache-actions .home-button {width:100%}
 }
+
+#rename-dialog {width:min(380px,calc(100% - 32px))}
+#rename-form .reconstruction-actions {gap:12px}
+#rename-form label {display:block;margin:16px 0 6px}

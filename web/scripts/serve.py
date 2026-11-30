@@ -125,6 +125,21 @@ class RoomDeletions:
             temporary.replace(self.path)
 
 
+class RoomNames:
+    def __init__(self, path):
+        self.path = Path(path)
+        self.lock = threading.Lock()
+
+    def read(self):
+        return json.loads(self.path.read_text()) if self.path.exists() else {}
+
+    def rename(self, identifier, name):
+        with self.lock:
+            names = self.read()
+            names[identifier] = name
+            room_cache.save(self.path, json.dumps(names, ensure_ascii=False).encode())
+
+
 class Handler(SimpleHTTPRequestHandler):
     backend_token = None
 
@@ -135,6 +150,7 @@ class Handler(SimpleHTTPRequestHandler):
     sharing = None
     viewforge = 'http://127.0.0.1:7865'
     room_backend = 'http://127.0.0.1:7866'
+    names = RoomNames(ROOT / '.roomcanvas/room-names.json')
     deletions = RoomDeletions(ROOT / '.roomcanvas/deleted-rooms.json')
     cache = ROOT / 'runs/room-cache'
     sample_locks = {}
@@ -281,9 +297,10 @@ class Handler(SimpleHTTPRequestHandler):
             except (ValueError, KeyError):
                 pass  # Existing rooms remain usable while the reconstruction worker is offline.
             try:
+                names = self.names.read()
                 deleted = self.deletions.read()
             except (OSError, ValueError):
-                return self.room_json(500, {'error': '无法读取房间删除记录'})
+                return self.room_json(500, {'error': '无法读取房间记录'})
             if path == '/web/rooms/trash':
                 known = {room['id']: room for room in data['rooms']}
                 # Running/failed scans are jobs rather than published catalog rooms.
@@ -301,8 +318,14 @@ class Handler(SimpleHTTPRequestHandler):
                     'id': identifier, 'name': '扫描房间' if identifier.startswith('scan-') else identifier,
                     'summary': '暂时无法读取房间详情。恢复后，连接原服务即可查看。',
                 }) for identifier in sorted(deleted)]
+                for room in rooms:
+                    if room['id'] in names:
+                        room['name'] = names[room['id']]
                 return self.room_json(200, {'rooms': rooms}, stale=stale)
             data['rooms'] = [room for room in data['rooms'] if room['id'] not in deleted]
+            for room in data['rooms']:
+                if room['id'] in names:
+                    room['name'] = names[room['id']]
             data['deleted'] = sorted(deleted)
             return self.room_json(200, data, stale=stale)
         room_target = room_forwarded(self.path)
@@ -369,6 +392,25 @@ class Handler(SimpleHTTPRequestHandler):
         status, body, kind, stale = self.room_answer(path, 8 if kept.is_file() else 60)
         if status is None:
             return self.room_json(503, {'error': '暂时连不上房间重建服务。请确认服务器已启动、电脑已连接，再重试。'})
+        if status == 200 and path.startswith('/room-reconstruction/jobs'):
+            try:
+                names = self.names.read()
+            except (OSError, ValueError):
+                return self.room_json(500, {'error': '无法读取房间名称。'})
+            if names and path == '/room-reconstruction/jobs':
+                data = json.loads(body)
+                renamed = False
+                for job in data['jobs']:
+                    identifier = 'scan-' + job['id']
+                    if identifier in names:
+                        job['name'] = names[identifier]
+                        renamed = True
+                if renamed:
+                    return self.room_json(status, data, stale=stale)
+            if path.endswith('/replay'):
+                name = names.get('scan-' + path.split('/')[3])
+                if name:
+                    return self.room_json(status, {**json.loads(body), 'name': name}, stale=stale)
         self.send_response(status)
         self.send_header('Content-Type', kind)
         self.send_header('Content-Length', str(len(body)))
@@ -455,6 +497,29 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.room_json(400, {'error': str(error)})
             except OSError:
                 return self.room_json(500, {'error': '分享未保存，请检查磁盘空间并重试'})
+        rename = re.fullmatch(r'/web/rooms/([A-Za-z0-9_-]{1,100})/rename', urlsplit(self.path).path)
+        if rename:
+            origin = self.headers.get('Origin')
+            if origin and urlsplit(origin).netloc != self.headers.get('Host'):
+                return self.room_json(403, {'error': '不允许跨站修改房间名。'})
+            if self.headers.get_content_type() != 'application/json':
+                return self.room_json(415, {'error': '请使用 JSON 提交房间名。'})
+            try:
+                length = int(self.headers.get('Content-Length', '0'))
+                if not 0 < length <= 2048:
+                    raise ValueError
+                data = json.loads(self.rfile.read(length))
+                name = data.get('name') if isinstance(data, dict) else None
+                name = name.strip() if isinstance(name, str) else ''
+                if not 1 <= len(name) <= 80 or not name.isprintable():
+                    raise ValueError
+            except (ValueError, UnicodeError):
+                return self.room_json(400, {'error': '请输入 1 至 80 个可显示字符。'})
+            try:
+                self.names.rename(rename[1], name)
+            except (OSError, ValueError):
+                return self.room_json(500, {'error': '房间名未保存，请检查文件权限后重试。'})
+            return self.room_json(200, {'name': name})
         restore = re.fullmatch(r'/web/rooms/([A-Za-z0-9_-]{1,100})/restore', urlsplit(self.path).path)
         if restore:
             origin = self.headers.get('Origin')

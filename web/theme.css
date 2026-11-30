@@ -1,7 +1,17 @@
+@import url("./assets/fonts/wenkai/lxgwwenkai-regular.css");
+/* Only digits use the installed UI face in mixed-language labels. */
+@font-face {
+  font-family: "RoomCanvas Digits";
+  src: local("SF Pro Text"), local(".SF NS"), local("Segoe UI"), local("Roboto"), local("Ubuntu"), local("Cantarell"), local("Helvetica Neue"), local("Arial"), local("DejaVu Sans");
+  unicode-range: U+0030-0039;
+}
+@font-face {
+  font-family: "RoomCanvas Digits";
+  src: local("SF Pro Text Bold"), local(".SF NS Bold"), local("Segoe UI Bold"), local("Roboto Bold"), local("Ubuntu Bold"), local("Cantarell Bold"), local("Helvetica Neue Bold"), local("Arial Bold"), local("DejaVu Sans Bold");
+  font-weight: 600 900;
+  unicode-range: U+0030-0039;
+}
 /* Form / 砚台. One palette and type system for the room library and editor. */
-@font-face {font-family:Manrope;src:url('./assets/fonts/manrope-latin-400-normal.woff2') format('woff2');font-weight:400;font-display:swap}
-@font-face {font-family:Manrope;src:url('./assets/fonts/manrope-latin-500-normal.woff2') format('woff2');font-weight:500;font-display:swap}
-@font-face {font-family:Manrope;src:url('./assets/fonts/manrope-latin-600-normal.woff2') format('woff2');font-weight:600;font-display:swap}
 :root {
   color-scheme: dark;
   --rc-bg: #252623;
@@ -22,6 +32,10 @@
   --rc-canvas-accent: #a77d36;
   /* The hand pointer and what it points at. */
   --rc-hand: var(--rc-green);
-  --rc-font: Manrope, -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --rc-font: "RoomCanvas Digits", Georgia, "Times New Roman", "Liberation Serif", "Noto Serif", "LXGW WenKai", KaiTi, serif;
 }
 body { background: var(--rc-bg); color: var(--rc-text); font-family: var(--rc-font); }
+
+:where(button, input, textarea, select, code, pre, kbd, samp) { font-family: inherit; }
+
+input[type="number"], [data-gesture-mode] > b { font-family: system-ui, sans-serif; }

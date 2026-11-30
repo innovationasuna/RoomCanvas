@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {parseMessage, GestureInput, observationPose, sceneURLSession, connectGestureBridge, PROTOCOL, ROTATION_PER_SWEEP} from '../gesture-bridge.mjs';
+import {parseMessage, GestureInput, observationPose, liftFromScreenDelta, sceneURLSession, connectGestureBridge, PROTOCOL, ROTATION_PER_SWEEP} from '../gesture-bridge.mjs';
 import {PlacementSession} from '../placement-session.mjs';
 import {initialLayout, History} from '../layout.mjs';
 import {predictDrop} from '../drop-placement.mjs';
@@ -314,4 +314,15 @@ test('left gestures during placement validation do not move the camera',()=>{
   assert.deepEqual(r.calls.at(-1),['release']);
   busy=false;input.input(frame(hand(.7,.5),{helper:hand(.5,.5)}),50);
   assert.equal(input.active,false);
+});
+
+test('height drag keeps the grabbed point aligned at different depths and zoom levels', () => {
+  for (const depth of [2, 12]) for (const up of [{y:1.7,w:-.4}, {y:.8,w:0}]) {
+    const anchor = {y:.25*depth,w:depth};
+    for (const dy of [-.3, 0, .2]) {
+      const h = liftFromScreenDelta(anchor, up, dy, .1);
+      assert.ok(Math.abs((anchor.y + h*up.y)/(anchor.w + h*up.w) - (.25 + dy)) < 1e-10);
+    }
+  }
+  assert.equal(liftFromScreenDelta({y:0,w:1}, {y:0,w:0}, .2, .5), .5);
 });

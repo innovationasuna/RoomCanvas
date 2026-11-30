@@ -60,6 +60,7 @@ export class GestureInput {
   }
   reset() {
     this.orbitHoldSince = null;
+    if (this.active && this.kind === 'control') this.port.control.end();
     if (this.active && this.kind === 'view') this.port.observe.finish(true);
     if (this.dual) this.port.scale?.finish(true);
     this.active = this.dual = false;
@@ -70,7 +71,8 @@ export class GestureInput {
   interruptRight() {
     this.orbitHoldSince = null;
     if (this.active) {
-      if (this.kind === 'view') this.port.observe.finish(false); else this.port.cancel();
+      if (this.kind === 'control') this.port.control.end();
+      else if (this.kind === 'view') this.port.observe.finish(false); else this.port.cancel();
     }
     this.active = false; this.needsRelease = true; this.missingSince = null;
   }
@@ -103,6 +105,14 @@ export class GestureInput {
     if (open(helper)) this.leftNeedsRelease = false;
     const blocked = this.port.blocked();
     if (blocked || !hand?.pinching || hand.releasing || hand.ended) this.orbitHoldSince = null;
+    if (this.active && this.kind === 'control') {
+      if (!hand?.pinching || hand.ended || hand.releasing || !this.port.control.update(hand)) this.interruptRight();
+      return;
+    }
+    if (!blocked && !this.dual && !this.active && !this.needsRelease && hand?.started && this.port.control?.begin(hand)) {
+      this.kind = 'control'; this.active = true;
+      return;
+    }
     if (this.dual) {
       if (!hand || !helper) return; // short tracking gap freezes both
       if (hand.ended || helper.ended) {
@@ -158,6 +168,17 @@ export class GestureInput {
     } else return;
     if (!this.active) this.needsRelease = true;
   }
+}
+
+// Solve (anchor.y + h * up.y) / (anchor.w + h * up.w) for a screen-space drag.
+export function liftFromScreenDelta(anchor, up, deltaY, topViewDelta) {
+  const startY = anchor.y / anchor.w;
+  const slope = up.y - startY * up.w;
+  // In a top view the vertical axis projects almost to a point.
+  if (slope < .15) return topViewDelta;
+  const denominator = slope - deltaY * up.w;
+  if (denominator * slope <= 0) return null;
+  return anchor.w * deltaY / denominator;
 }
 
 // Orbit and pan of an orbiting camera, as offsets from where the pinch began. A sweep across

@@ -718,6 +718,7 @@ var ObservationRecognizer = class {
 //#region src/gestures/thumb-confirm.ts
 var THUMB_CONFIRM = {
 	holdMs: 1e3,
+	releaseMs: 150,
 	reverseRate: 2,
 	lossMs: 200
 };
@@ -783,12 +784,17 @@ var ThumbConfirmSelector = class {
 	balance = 0;
 	previous = null;
 	preview = null;
-	sent = false;
+	sentSign = 0;
+	releaseSince = null;
 	reset() {
+		this.sentSign = 0;
+		this.interrupt();
+	}
+	interrupt() {
 		this.balance = 0;
 		this.previous = null;
 		this.preview = null;
-		this.sent = false;
+		this.releaseSince = null;
 		this.feedback = {
 			phase: "missing",
 			progress: 0
@@ -796,24 +802,41 @@ var ThumbConfirmSelector = class {
 	}
 	process(frame, aspect, previewId, allowed = true, allowCancel = true) {
 		const time = frame.timestamp;
-		if (!previewId || !allowed || !Number.isFinite(time)) {
-			this.reset();
-			this.feedback.phase = previewId ? "blocked" : "waiting";
-			return null;
-		}
-		if (this.preview !== previewId || this.previous !== null && (time < this.previous || time - this.previous >= THUMB_CONFIRM.lossMs)) this.reset();
-		if (!allowCancel && this.balance < 0) this.reset();
-		const dt = time - (this.previous ?? time);
-		this.previous = time;
+		if (this.previous !== null && (time < this.previous || time - this.previous >= THUMB_CONFIRM.lossMs) || !Number.isFinite(time)) this.interrupt();
+		const dt = this.preview === previewId ? time - (this.previous ?? time) : 0;
+		this.previous = Number.isFinite(time) ? time : null;
+		if (this.preview !== previewId) this.balance = 0;
 		this.preview = previewId;
 		const hands = frame.hands.filter((h) => h.side === "Right");
 		const hand = hands.length === 1 && validHand(hands[0]) ? hands[0] : void 0;
 		const sign = hand && isRightThumbsUp(hand, aspect) ? 1 : hand && isRightThumbsDown(hand, aspect) ? -1 : 0;
-		if (this.sent) {
-			if (sign === Math.sign(this.balance)) return null;
-			this.balance = 0;
+		if (this.sentSign) {
+			if (hand && sign !== this.sentSign && Number.isFinite(time)) this.releaseSince ??= time;
+			else this.releaseSince = null;
+			if (this.releaseSince !== null && time - this.releaseSince >= THUMB_CONFIRM.releaseMs) {
+				this.sentSign = 0;
+				this.releaseSince = null;
+				this.balance = 0;
+			}
 		}
-		this.sent = false;
+		if (!previewId || !allowed || !Number.isFinite(time)) {
+			this.balance = 0;
+			this.preview = null;
+			this.feedback = {
+				phase: previewId ? "blocked" : "waiting",
+				progress: 0
+			};
+			return null;
+		}
+		if (this.sentSign) {
+			this.feedback = {
+				phase: "sent",
+				progress: 1,
+				...this.sentSign < 0 ? { action: "cancel" } : {}
+			};
+			return null;
+		}
+		if (!allowCancel && this.balance < 0) this.balance = 0;
 		const oldSign = Math.sign(this.balance);
 		let remaining = dt;
 		if (oldSign && oldSign !== sign) {
@@ -831,8 +854,9 @@ var ThumbConfirmSelector = class {
 			...progress && Math.sign(this.balance) !== sign ? { retreating: true } : {},
 			...this.balance < 0 || !this.balance && sign < 0 ? { action: "cancel" } : {}
 		};
-		this.sent = progress === 1;
-		return this.sent ? previewId : null;
+		if (progress < 1) return null;
+		this.sentSign = Math.sign(this.balance);
+		return previewId;
 	}
 };
 //#endregion
@@ -946,7 +970,7 @@ var GestureRuntime = class {
 	interrupt(cancelPending = false, preserveNumbers = false) {
 		this.gestures.reset();
 		this.observation.reset();
-		this.thumb.reset();
+		this.thumb.interrupt();
 		if (!preserveNumbers) this.numbers.reset();
 		this.callbacks.interrupted(cancelPending);
 	}
@@ -960,7 +984,7 @@ var GestureRuntime = class {
 		if (!this.stale && !document.hidden && gap > CONFIG.lossMs && now - this.lastResult <= 1e3) {
 			this.recoveryUntil = now + CONFIG.lossMs;
 			this.numbers.reset();
-			this.thumb.reset();
+			this.thumb.interrupt();
 			this.observation.reset();
 		}
 	}
@@ -1100,7 +1124,7 @@ function thumbFeedback(state) {
 		default: return "右手拇指向上确认、向下取消，四指收拢，保持 1 秒";
 	}
 }
-function drawHandFeedback(canvas, frame, gesture, source) {
+function drawHandFeedback(canvas, frame, gesture, source, mode) {
 	if (source?.videoWidth && source.videoHeight) {
 		if (canvas.width !== source.videoWidth) canvas.width = source.videoWidth;
 		if (canvas.height !== source.videoHeight) canvas.height = source.videoHeight;
@@ -1127,6 +1151,7 @@ function drawHandFeedback(canvas, frame, gesture, source) {
 			ctx.arc(x, y, 2.1, 0, Math.PI * 2);
 			ctx.fill();
 		}
+		if (hand.side === "Left" && mode !== "scale") continue;
 		const signal = hand.side === "Right" ? gesture.operator : gesture.helper;
 		if (!showFingerGuide(signal)) continue;
 		const [ax, ay] = point(4), [bx, by] = point(8);

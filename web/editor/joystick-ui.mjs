@@ -45,6 +45,7 @@ export function mountJoysticks(stage, actions) {
   const landingHint = panel.querySelector('.rc-landing-hint');
   const win = doc.defaultView;
   const keys = new Set();
+  const handPointer = Symbol('right-hand');
   let enabled = false, wall = false, active = null, pointerId = null, captureElement = null;
   let vector = [0, 0], frame = 0, lastTime = null, lastAngle = null, dialAngle = 0, liftValue = 0, liftOriginY = 0;
 
@@ -126,6 +127,15 @@ export function mountJoysticks(stage, actions) {
     liftValue = magnitude <= deadzone ? 0 : Math.sign(value) * (magnitude - deadzone) / (1 - deadzone);
     renderLift();
   }
+  function dragPoint(kind, event, first = false) {
+    if (kind === 'move') movePointer(event);
+    else if (kind === 'rotate') rotatePointer(event, first);
+    else {
+      if (first) liftOriginY = event.clientY;
+      liftPointer(event);
+    }
+    if (first && kind !== 'rotate') startFrames();
+  }
   function wirePointer(element, kind) {
     element.addEventListener('pointerdown', event => {
       if (!enabled || (kind !== 'move' && wall) || event.button !== 0 || (active && pointerId !== null)) return;
@@ -133,14 +143,12 @@ export function mountJoysticks(stage, actions) {
       if (!begin(kind)) return;
       pointerId = event.pointerId; captureElement = element;
       element.setPointerCapture(pointerId); element.focus({preventScroll: true});
-      if (kind === 'move') { movePointer(event); startFrames(); }
-      else if (kind === 'rotate') rotatePointer(event, true);
-      else { liftOriginY = event.clientY; liftValue = 0; renderLift(); startFrames(); }
+      dragPoint(kind, event, true);
     });
     element.addEventListener('pointermove', event => {
       if (pointerId !== event.pointerId || active !== kind) return;
       event.preventDefault(); event.stopPropagation();
-      if (kind === 'move') movePointer(event); else if (kind === 'rotate') rotatePointer(event); else liftPointer(event);
+      dragPoint(kind, event);
     });
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) element.addEventListener(type, event => {
       if (pointerId !== event.pointerId || active !== kind) return;
@@ -194,6 +202,21 @@ export function mountJoysticks(stage, actions) {
   if (win.ResizeObserver && card) new win.ResizeObserver(positionPanel).observe(card);
 
   return {
+    beginHandDrag(element, point) {
+      const kind = element === move ? 'move' : element === dial ? 'rotate' : element === lift ? 'lift' : null;
+      if (!kind || active || !enabled || element.disabled || !begin(kind)) return false;
+      pointerId = handPointer;
+      dragPoint(kind, point, true);
+      return true;
+    },
+    updateHandDrag(point) {
+      if (pointerId !== handPointer) return false;
+      dragPoint(active, point);
+      return true;
+    },
+    endHandDrag() {
+      if (pointerId === handPointer) stop();
+    },
     setState(state) {
       const nextEnabled = !!state.enabled, nextWall = !!state.wall;
       if ((!nextEnabled || (nextWall && active !== 'move')) && active) stop();

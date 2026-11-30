@@ -39,10 +39,60 @@ if (typeof ResizeObserver !== 'undefined') {
   }).observe(list);
 }
 
+const renameDialog = document.getElementById('rename-dialog');
+const renameForm = document.getElementById('rename-form');
+const nameInput = document.getElementById('rename-name');
+const renameError = document.getElementById('rename-error');
+let editingRoom, savingName = false;
+
+function openRename(room) {
+  editingRoom = room;
+  nameInput.value = room.name;
+  renameError.hidden = true;
+  renameDialog.showModal();
+  nameInput.select();
+}
+
+document.getElementById('rename-cancel').onclick = () => renameDialog.close();
+renameDialog.oncancel = event => { if (savingName) event.preventDefault(); };
+renameDialog.onclose = () => {
+  list.querySelector(`[data-room-id="${CSS.escape(editingRoom.id)}"] .room-menu-toggle`)?.focus();
+};
+renameForm.onsubmit = async event => {
+  event.preventDefault();
+  if (savingName) return;
+  const name = nameInput.value.trim();
+  if (!name) {
+    renameError.textContent = '请输入房间名。';
+    renameError.hidden = false;
+    nameInput.focus();
+    return;
+  }
+  if (name === editingRoom.name) return renameDialog.close();
+  savingName = true;
+  for (const control of renameForm.elements) control.disabled = true;
+  try {
+    const response = await fetch(`/web/rooms/${encodeURIComponent(editingRoom.id)}/rename`, {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({name}),
+    });
+    if (!response.ok) throw new Error((await response.json().catch(() => ({}))).error || '保存失败，请重试。');
+    if (editingRoom.job) await reconstruction.refresh();
+    await loadRooms();
+    renameDialog.close();
+  } catch (reason) {
+    renameError.textContent = reason.message;
+    renameError.hidden = false;
+  } finally {
+    savingName = false;
+    for (const control of renameForm.elements) control.disabled = false;
+  }
+};
+
 async function describe(room) {
   const job = room.job;
   const dir = new URL((room.dir || './').replace(/\/?$/, '/'), manifest);
   const card = create('article', 'room');
+  card.dataset.roomId = room.id;
   const link = create('a', 'room-link');
   const action = job ? '实时查看' : '进入布置';
   link.href = job ? `replay.html?job=${encodeURIComponent(job.id)}` : `editor/?room=${encodeURIComponent(room.id)}`;
@@ -79,7 +129,12 @@ async function describe(room) {
   toggle.setAttribute('aria-label', `${room.name}的更多操作`);
   toggle.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>';
   const remove = create('button', 'room-delete', '删除房间');
-  menu.append(toggle, remove);
+  const rename = create('button', '', '编辑房间名');
+  rename.type = 'button';
+  rename.onclick = () => { menu.open = false; openRename(room); };
+  const actions = create('div', 'room-menu-actions');
+  actions.append(rename, remove);
+  menu.append(toggle, actions);
   menu.addEventListener('keydown', event => {
     if (event.key === 'Escape') { menu.open = false; toggle.focus(); }
   });

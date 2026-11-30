@@ -2,6 +2,12 @@
   "package": "@mediapipe/tasks-vision",
   "version": "1.1.0",
   "modelVersion": "float16/1",
+  "interfaceFont": {
+    "source": "lxgw-wenkai-webfont@1.7.0",
+    "typefaceVersion": "1.250",
+    "license": "OFL-1.1",
+    "archiveSha256": "5294aaeb3bc6f3949d8c209103eab696c9ce3e606a14f8e6b87bba3b7287c8a2"
+  },
   "resources": [
     {
       "path": "public/vision/wasm/vision_wasm_internal.js",

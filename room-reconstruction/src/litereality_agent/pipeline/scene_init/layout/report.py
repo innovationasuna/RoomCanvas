@@ -412,9 +412,11 @@ def render(scan: str, before: dict[str, Any], after: dict[str, Any], *,
 <html lang="en"><head><meta charset="utf-8">
 <title>layout · {_e(scan)}</title>
 <style>
+@import url("https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/lxgwwenkai-regular.css");
+:where(button,input,select,textarea,pre,code,kbd,samp) {{ font-family:inherit }}
   :root {{ color-scheme: light; }}
   body {{ margin: 0; padding: 26px 30px 60px; background: #f7fafc; color: #1a202c;
-         font: 13px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; }}
+         font: 13px/1.55 Georgia, "Times New Roman", "Liberation Serif", "Noto Serif", "LXGW WenKai", KaiTi, serif; }}
   h1 {{ font-size: 19px; margin: 0 0 2px; font-weight: 650; }}
   h2 {{ font-size: 13px; margin: 30px 0 8px; font-weight: 650; letter-spacing: .02em;
         text-transform: uppercase; color: #4a5568; }}
@@ -459,7 +461,7 @@ def render(scan: str, before: dict[str, Any], after: dict[str, Any], *,
   th, td {{ text-align: left; padding: 6px 12px; border-bottom: 1px solid #edf2f7; }}
   th {{ color: #718096; font-weight: 600; font-size: 11px; text-transform: uppercase; }}
   tr:last-child td {{ border-bottom: 0; }}
-  .mono {{ font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }}
+  .mono {{ font-family: inherit; }}
   .quiet {{ color: #a0aec0; }}
   dl {{ display: grid; grid-template-columns: max-content 1fr; gap: 4px 18px; margin: 0;
         background: #fff; border: 1px solid #e2e8f0; border-radius: 6px; padding: 12px 16px; }}

@@ -170,6 +170,7 @@ STATIC_FILES = {
     '/web/editor/entity-geometry.mjs', '/web/editor/geometry-bounds.mjs', '/web/editor/triangle-index.mjs',
     '/web/editor/triangle-geometry.mjs',
     '/web/editor/walk.mjs', '/web/editor/touch-walk.mjs', '/web/theme.css', '/web/icon.svg',
+    '/web/assets/fonts/wenkai/lxgwwenkai-regular.css',
     '/web/vendor/build/three.module.js', '/web/vendor/build/three.core.js',
     '/web/vendor/examples/jsm/loaders/GLTFLoader.js',
     '/web/vendor/examples/jsm/controls/OrbitControls.js',
@@ -205,7 +206,7 @@ class ShareHandler(SimpleHTTPRequestHandler):
             path = self.store.directory / identifier / route.split('/')[3]
         elif route in STATIC_FILES:
             path = self.root / route.lstrip('/')
-        elif re.fullmatch(r'/web/assets/fonts/manrope-[A-Za-z0-9.-]+\.woff2', route):
+        elif re.fullmatch(r'/web/assets/fonts/(?:manrope-[A-Za-z0-9.-]+|wenkai/lxgwwenkai-regular-subset-[0-9]+)\.woff2', route):
             path = self.root / route.lstrip('/')
         with self.store.lock:
             if identifier is not None and self.store.expired(identifier):

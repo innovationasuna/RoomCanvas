@@ -975,7 +975,7 @@ let prev = performance.now();
   // pane labels for split
   const mkLabel = (txt, leftPct) => { const d = document.createElement('div'); d.textContent = txt;
     d.style.cssText = 'position:fixed;top:16px;left:' + leftPct + '%;transform:translateX(-50%);' +
-      'background:rgba(255,255,255,.9);color:#0b0d0e;font:600 12px system-ui;padding:6px 14px;' +
+      'background:rgba(255,255,255,.9);color:#0b0d0e;font:600 12px Georgia, "Times New Roman", "Liberation Serif", "Noto Serif", "LXGW WenKai", KaiTi, serif;padding:6px 14px;' +
       'border-radius:20px;z-index:1000;pointer-events:none;display:none;' +
       'box-shadow:0 2px 10px rgba(0,0,0,.12);backdrop-filter:blur(6px)';
     document.body.appendChild(d); return d; };

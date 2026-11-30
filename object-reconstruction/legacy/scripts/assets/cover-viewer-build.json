@@ -13,8 +13,14 @@
       "imports": []
     },
     "cover-viewer.css": {
-      "bytes": 5667,
-      "imports": []
+      "bytes": 5854,
+      "imports": [
+        {
+          "path": "https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/lxgwwenkai-regular.css",
+          "kind": "import-rule",
+          "external": true
+        }
+      ]
     }
   }
 }

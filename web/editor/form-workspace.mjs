@@ -128,7 +128,7 @@ function createWorkspace() {
     button.innerHTML = `${icon(symbol)}<span class="rc-sr-only">${label}</span>`;
     button.setAttribute('aria-label', label); button.dataset.tooltip = hint;
   };
-  railButton($('#gesture-toggle'), 'hand', '手势控制面板', '手势 · 打开 / 收起面板');
+  railButton($('#gesture-toggle'), 'hand', '手势控制面板', '手势');
   railButton($('#list-toggle'), 'layers', '物品库');
   railButton($('#undo'), 'undo', '撤销', '撤销 · ⌘ / Ctrl Z');
   railButton(redo, 'redo', '重做', '重做 · ⌘ / Ctrl Shift Z');
@@ -255,7 +255,7 @@ function createWorkspace() {
           <div><dt>中键或 Shift＋左键拖动</dt><dd>转头</dd></div>
           <div><dt><kbd>Esc</kbd></dt><dd>退出漫游</dd></div>
         </dl><p class="rc-help-note">点右上角“在手机中打开”，再点“生成二维码”，用连到同一 Wi-Fi 的手机扫码查看布置。</p></section>
-        <section><h3>完整工具与手势</h3><p>在左侧“设置”中选择“完整”，可以调整更多参数。</p><p>在左侧手势面板开启摄像头。左手比 1 / 2 / 3 / 4 切换动作，右手捏合调整物品。右手拇指向上保持约半秒确认，向下保持约半秒取消。</p></section>
+        <section><h3>完整工具与手势</h3><p>在左侧“设置”中选择“完整”，可以调整更多参数。</p><p>在左侧手势面板开启摄像头。左手比 1 / 2 / 3 / 4 切换动作，右手捏合调整物品。右手拇指向上保持约 1 秒确认，向下保持约 1 秒取消。</p></section>
       </div>
       <section class="rc-help-shortcuts"><h3>常用快捷键</h3><dl>
         <div><dt>撤销</dt><dd><kbd>⌘ / Ctrl</kbd><kbd>Z</kbd></dd></div>
@@ -434,6 +434,12 @@ function createWorkspace() {
   filterLibrary();
   return {
     update, filterLibrary, setTool, setGesturePanel,
+    closeMenus() {
+      setLibraryOpen?.(false);
+      setGesturePanel(false);
+      for (const menu of menus) menu.open = false;
+      syncPanelInput();
+    },
     get gesturePanelOpen() {return !gestureCard.hidden;},
     bindLibrary(setOpen) {setLibraryOpen = setOpen;},
     libraryVisibility(open) {panels.setOpen('library', open);},

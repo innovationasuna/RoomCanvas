@@ -1,8 +1,9 @@
+@import url("https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.7.0/lxgwwenkai-regular.css");
 
 *,*::before,*::after{box-sizing:border-box}
 html,body{margin:0;padding:0;height:100%}
 body{overflow:hidden;background:#0b0d0e;
-     font-family:system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+     font-family:Georgia, "Times New Roman", "Liberation Serif", "Noto Serif", "LXGW WenKai", KaiTi, serif;-webkit-font-smoothing:antialiased}
 canvas.webgl{position:fixed;top:0;left:0;width:100%;height:100%;touch-action:none;display:block}
 
 /* ---- loading screen ---- */
@@ -90,7 +91,7 @@ canvas.webgl{position:fixed;top:0;left:0;width:100%;height:100%;touch-action:non
 .objects-panel.collapsed .op-actions,.objects-panel.collapsed .op-body{display:none}
 .op-actions{display:flex;gap:6px;padding:0 14px 10px}
 .op-actions button{flex:1;border:1.5px solid #0b0d0e;border-radius:14px;background:#fff;color:#0b0d0e;
-  font:600 11px system-ui;padding:5px 0;cursor:pointer;transition:all .15s}
+  font:600 11px Georgia, "Times New Roman", "Liberation Serif", "Noto Serif", "LXGW WenKai", KaiTi, serif;padding:5px 0;cursor:pointer;transition:all .15s}
 .op-actions button:hover{background:#f0f0f0}
 .op-actions button.on{background:#0b0d0e;color:#fff}
 .op-body{overflow-y:auto;padding:2px 8px 12px}
@@ -150,3 +151,5 @@ canvas.webgl{position:fixed;top:0;left:0;width:100%;height:100%;touch-action:non
   .cam-strip{max-width:82vw;top:12px;padding:6px 10px}
   .cmp-card{width:min(82vw,320px)}
 }
+
+:where(button, input, textarea, select, code, pre, kbd, samp) { font-family: inherit; }
