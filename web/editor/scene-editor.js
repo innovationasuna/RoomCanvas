@@ -1509,7 +1509,9 @@ function followPointer(clientX, clientY, force = false, grab = null, planeY) {
   next[selected].yaw = layout[selected].yaw;
   next[selected].y = layout[selected].y;
   motionNotice = null;
-  const constrained = pending.gravity ? placement.constrain(selected, before, next, 'up') : target ? placement.settleAt(selected, next, point.y) : placement.constrain(selected, before, next, 'pointer');
+  const snapToSurface = gesture?.fromShelf || (target && !pending.gravity);
+  const constrained = snapToSurface ? placement.settleAt(selected, next, point.y) :
+    placement.constrain(selected, before, next, pending.gravity ? 'up' : 'pointer');
   const carried = constrained.ok ? placement.carry(selected, before, next, holdingFreeObject() ? placementStates : undefined) : constrained;
   if (!carried.ok) {
     layout = next;
@@ -1739,7 +1741,7 @@ function dragPlaneHeight(id) {
   return layout[id].visible === false ? floorY : new THREE.Box3().setFromObject(entities.get(id).group).min.y;
 }
 function startHandPreview(track, id) {
-  gesture = {...track, id, planeY: dragPlaneHeight(id)};
+  gesture = {...track, id, planeY: track.fromShelf ? undefined : dragPlaneHeight(id)};
   lockGestureModes(true);
   beginContinuousPreview(id);
 }
@@ -1795,7 +1797,7 @@ const gesturePort = {
       if (pending?.id !== target.id && !canTakeAnotherPiece()) return false;
       // The piece hangs on the hand; it enters the room only when the hand does.
       warehouse.setOpen(false);
-      gesture = {...track, id: target.id, carrying: true};
+      gesture = {...track, id: target.id, carrying: true, fromShelf: true};
       lockGestureModes(true);
       handPointer.dataset.label = entities.get(target.id).name;
       $('#status').textContent = `拖着${entities.get(target.id).name} · 移进房间`;

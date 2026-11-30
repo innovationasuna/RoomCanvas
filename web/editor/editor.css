@@ -509,7 +509,6 @@ body { min-height:100dvh; box-sizing:border-box; }
 #rc-placement-demo .rc-gesture-preview video,#rc-placement-demo .rc-gesture-preview canvas { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; }
 .rc-gesture-preview canvas { pointer-events:none; transform:none; }
 #rc-placement-demo .rc-gesture-modes { grid-template-columns:repeat(2, 1fr); }
-#gesture-confirm { color:#a86432; }
 #gesture-confirm-progress { width:100%; height:3px; accent-color:#c98248; }
 #rc-placement-demo .rc-import-actions { display: flex; gap: 8px; }
 #rc-placement-demo .rc-import-actions .rc-confirm { flex: 1; }
