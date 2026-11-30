@@ -32,6 +32,23 @@ test('a pinch grabs only after an open hand, drags, and pauses the preview on re
   assert.equal(r.calls.length, 3, 'after a release the hand opens again before the next grab');
 });
 
+test('an empty-room right pinch orbits after a continuous half second and releases without placing', () => {
+  const r = recorder(), input = new GestureInput(r.port);
+  r.port.canHoldOrbit = () => true;
+  const step = (time, state) => input.input(frame(hand(.5, .5, state)), time);
+  step(0, {});
+  step(10, {started:true, pinching:true});
+  step(400, {ended:true});
+  step(710, {});
+  step(720, {started:true, pinching:true});
+  step(1219, {pinching:true});
+  assert.deepEqual(r.calls, []);
+  step(1220, {pinching:true});
+  step(1230, {pinching:true});
+  step(1240, {ended:true});
+  assert.deepEqual(r.calls, [['observe','orbit'], ['view',.5], ['finish',false]]);
+});
+
 test('rotation follows the sideways hand movement, 1080 degrees per sweep', () => {
   const r = recorder('rotate'), input = new GestureInput(r.port);
   input.input(frame(hand(.2, .5)), 0);
@@ -152,16 +169,16 @@ test('frames that arrive late because the editor was busy still apply; a busy ti
   assert.equal(calls.at(-1), 'interrupt', 'a frame 2.5 s old is not current');
 });
 
-test('left orbit and right furniture manipulation run independently; losing one hand never releases the other', () => {
+test('left pinch cannot orbit while the right hand manipulates furniture', () => {
   const r=recorder(), input=new GestureInput(r.port);
   input.input(frame(hand(.5,.5),{helper:hand(.2,.5)}),0);
   input.input(frame(hand(.5,.5,{pinching:true,started:true}),{helper:hand(.2,.5,{pinching:true,started:true})}),10);
   input.input(frame(hand(.6,.5,{pinching:true}),{helper:hand(.3,.5,{pinching:true})}),20);
-  assert.ok(r.calls.some(c=>c[0]==='move')); assert.ok(r.calls.some(c=>c[0]==='view'));
+  assert.ok(r.calls.some(c=>c[0]==='move')); assert.ok(!r.calls.some(c=>c[0]==='observe'));
   input.input(frame(undefined,{interrupted:true,helper:hand(.4,.5,{pinching:true})}),30);
   assert.equal(r.calls.filter(c=>c[0]==='cancel').length,1);
   assert.equal(r.calls.filter(c=>c[0]==='release').length,0);
-  assert.deepEqual(r.calls.at(-1),['view',.4]);
+  assert.deepEqual(r.calls.at(-1),['cancel']);
   input.input(frame(hand(.8,.5,{pinching:true,started:true}),{helper:hand(.5,.5,{pinching:true})}),40);
   assert.equal(r.calls.filter(c=>c[0]==='begin').length,1,'right must release before regrabbing');
   input.input(frame(hand(.8,.5),{helper:hand(.5,.5,{ended:true})}),50);
@@ -230,7 +247,7 @@ test('lift, release, switch mode and drag retain airborne preview until explicit
   assert.equal(confirmed.chair.y,0);assert.equal(confirmed.chair.x,layout.chair.x);
   assert.equal(history.past.length,1);assert.deepEqual(history.undo(confirmed),before);
 });
-test('two-hand scaling owns the camera and resumes a remaining left pinch from its new baseline',()=>{
+test('two-hand scaling owns the camera and ends without orbiting on a remaining left pinch',()=>{
   const r=scalingPort(), input=new GestureInput(r.port);
   input.input(frame(hand(.7,.5),{helper:hand(.3,.5)}),0);
   input.input(frame(hand(.7,.5),{helper:hand(.3,.5,{pinching:true,started:true})}),10);
@@ -243,9 +260,9 @@ test('two-hand scaling owns the camera and resumes a remaining left pinch from i
   assert.ok(Math.abs(r.camera.zoom-2)<1e-10,'opening fingers do not change scale');
   input.input(frame(hand(.9,.5,{ended:true}),{helper:hand(.1,.5,{pinching:true})}),100);
   input.input(frame(hand(.9,.5),{helper:hand(.1,.5,{pinching:true})}),110);
-  assert.equal(r.camera.theta,theta,'first resumed orbit must not jump');
+  assert.equal(r.camera.theta,theta);
   input.input(frame(hand(.9,.5),{helper:hand(.2,.5,{pinching:true})}),120);
-  assert.ok(Math.abs(r.camera.theta-(theta-.2*Math.PI))<1e-10);
+  assert.equal(r.camera.theta,theta);assert.ok(!r.calls.some(c=>c[0]==='orbit-start'));
   assert.equal(r.calls.filter(c=>c[0]==='scale-end').length,1);
 });
 
@@ -273,7 +290,7 @@ test('two-hand payload validates fingertip geometry and independent interruption
   assert.ok(parseMessage({protocol:PROTOCOL,session:'s',sequence:1,type:'mode',mode:'scale'}));
 });
 
-test('helper release does not end a right-hand drag, and a right release does not end orbit',()=>{
+test('helper release does not end a right-hand drag, and a right release ends the drag',()=>{
   const r=recorder(), input=new GestureInput(r.port);
   input.input(frame(hand(.6,.5),{helper:hand(.3,.5)}),0);
   input.input(frame(hand(.6,.5,{pinching:true,started:true}),{helper:hand(.3,.5,{pinching:true,started:true})}),10);
@@ -282,19 +299,19 @@ test('helper release does not end a right-hand drag, and a right release does no
   input.input(frame(hand(.7,.5,{pinching:true}),{helper:hand(.4,.5)}),30);
   input.input(frame(hand(.7,.5,{pinching:true}),{helper:hand(.4,.5,{pinching:true,started:true})}),40);
   input.input(frame(hand(.7,.5,{ended:true}),{helper:hand(.5,.5,{pinching:true})}),50);
-  assert.equal(input.leftActive,true);assert.deepEqual(r.calls.at(-1),['release']);
+  assert.deepEqual(r.calls.at(-1),['release']);
 });
 
-test('left release during placement validation ends orbit and never leaves the mode switch blocked',()=>{
+test('left gestures during placement validation do not move the camera',()=>{
   const r=recorder(), input=new GestureInput(r.port);let busy=false;r.port.blocked=()=>busy;
   input.input(frame(hand(.6,.5),{helper:hand(.3,.5)}),0);
   input.input(frame(hand(.6,.5,{pinching:true,started:true}),{helper:hand(.3,.5,{pinching:true,started:true})}),10);
   input.input(frame(hand(.7,.5,{ended:true}),{helper:hand(.4,.5,{pinching:true})}),20);
   busy=true;
   input.input(frame(hand(.7,.5),{helper:hand(.5,.5,{pinching:true})}),30);
-  assert.deepEqual(r.calls.at(-1),['view',.5],'left orbit continues while right placement validates');
+  assert.deepEqual(r.calls.at(-1),['release']);
   input.input(frame(hand(.7,.5),{helper:hand(.5,.5,{ended:true})}),40);
-  assert.equal(input.leftActive,false);assert.deepEqual(r.calls.at(-1),['finish',false]);
+  assert.deepEqual(r.calls.at(-1),['release']);
   busy=false;input.input(frame(hand(.7,.5),{helper:hand(.5,.5)}),50);
-  assert.equal(input.active,false);assert.equal(input.leftActive,false);
+  assert.equal(input.active,false);
 });

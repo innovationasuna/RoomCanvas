@@ -50,3 +50,33 @@ test('interruption clears stale hand states and progress', () => {
   assert.equal(value.left.state, 'missing'); assert.equal(value.right.state, 'missing');
   assert.equal(value.modeProgress, null); assert.equal(value.confirmProgress, null);
 });
+
+test('cached recognition cannot show a switch to the active mode or a busy-mode meter', () => {
+  for (const [digit, mode] of Object.entries({1:'move', 2:'height', 3:'scale', 4:'rotate'})) {
+    const oldFrame = frame({leftDetection:{detected:true, phase:'confirming', digit:Number(digit), progress:.7}});
+    for (const state of [{mode}, {mode:'view', busy:true}, {mode:'view', active:true}, {mode:'view', dual:true}]) {
+      const feedback = gestureFeedback({...state, frame:oldFrame});
+      assert.equal(feedback.modeProgress, null);
+      assert.equal(feedback.candidate, null);
+    }
+  }
+});
+
+test('a ready preview waits for an actual thumb gesture before showing its meter', () => {
+  assert.equal(gestureFeedback({frame:frame(), target:{allowed:true}}).confirmProgress, null);
+});
+
+test('a left-hand switch stays actionable without a right hand', () => {
+  const leftDetection = {phase:'confirming', digit:2, detected:true, progress:.4};
+  const payload = {frame:frame({leftDetection, operator:null})};
+  assert.match(gestureFeedback(payload).title, /等待动作切换/);
+  leftDetection.retreating = true;
+  assert.match(gestureFeedback(payload).title, /回退/);
+});
+
+test('a decaying cancel meter keeps its action when the thumb disappears', () => {
+  const rightConfirmation = {phase:'confirming', progress:.4, action:'cancel', retreating:true};
+  const value = gestureFeedback({frame:frame({operator:null, rightConfirmation}), target:{previewId:'chair', allowed:true}});
+  assert.equal(value.title, '取消进度回退中');
+  assert.equal(value.confirmProgress, .4);
+});

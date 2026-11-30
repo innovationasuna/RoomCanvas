@@ -56,7 +56,7 @@ describe('真实识别、数字选择与房间手势路由',()=>{
  it('成圈的 3 优先切换缩放，松手后双手捏合改变视图而不移动家具',async()=>{
   const run=await setup();
   run.emit([hand('Left',false,.75),hand('Right',false,.35)],4);
-  run.emit([circleThree(.75),hand('Right',false,.35)],12);
+  run.emit([circleThree(.75),hand('Right',false,.35)],24);
   expect(run.selected).toEqual([3]);expect(run.mode).toBe('scale');
   expect(run.calls).toEqual([]);
   run.emit([hand('Left',false,.75),hand('Right',false,.35)],4);
@@ -71,18 +71,18 @@ describe('真实识别、数字选择与房间手势路由',()=>{
   const run=await setup();
   run.emit([hand('Left',false,.75),hand('Right',false,.35)],4);
   run.emit([hand('Left',false,.75),hand('Right',true,.35)],4);
-  run.emit([circleThree(.75),hand('Right',true,.30)],12);
+  run.emit([circleThree(.75),hand('Right',true,.30)],24);
   expect(run.selected).toEqual([]);expect(run.mode).toBe('move');
   expect(run.calls).toContain('move');expect(run.calls).not.toContain('scale');
   expect(run.calls).not.toContain('release');
  });
- it('普通捏合仍可环绕；短暂的三指姿势不会切换',async()=>{
+ it('左手单独捏合不会环绕；短暂的三指姿势不会切换',async()=>{
   const run=await setup();
   run.emit([hand('Left',false,.75)],4);
   run.emit([circleThree(.75)],3);
   expect(run.selected).toEqual([]);expect(run.calls).toEqual([]);
   run.emit([hand('Left',false,.75)],4);
   run.emit([hand('Left',true,.75)],4);
-  expect(run.calls).toContain('orbit');expect(run.selected).toEqual([]);
+  expect(run.calls).not.toContain('orbit');expect(run.selected).toEqual([]);
  });
 });

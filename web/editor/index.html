@@ -9,7 +9,7 @@
 <script src="../vendor/qrcode/qrcode.js" defer></script>
 <script type="importmap">{"imports":{"three":"../vendor/build/three.module.js","three/addons/":"../vendor/examples/jsm/"}}</script>
 </head><body><svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <symbol id="icon-room" viewBox="0 0 24 24"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><path d="m4 7.5 8 4.6 8-4.6M12 12v9M8 5.3l8 4.6v5.3"/></symbol>
+    <symbol id="icon-room" viewBox="0 0 24 24"><path id="room-outline" d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><path d="m4 7.5 8 4.6 8-4.6M12 12v9M8 5.3l8 4.6v5.3"/></symbol>
     <symbol id="icon-chair" viewBox="0 0 24 24"><path d="M7 12V5a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v7M6 12h12v5H6zM8 17v4m8-4v4M4 9v5h2m14-5v5h-2"/></symbol>
     <symbol id="icon-table" viewBox="0 0 24 24"><path d="M3 7h18v4H3zM5 11v9m14-9v9M5 15h14"/></symbol>
     <symbol id="icon-shelf" viewBox="0 0 24 24"><path d="M5 3h14v18M5 3v18M5 9h14M5 16h14M8 5v4m3-5v5m3 3v4m3-5v5"/></symbol>
@@ -46,7 +46,7 @@
 <header class="rc-top">
  <a class="rc-brand" id="home-link" href="../" title="全部房间"><span class="rc-logo"><svg><use href="#icon-room"/></svg></span>RoomCanvas</a>
  <div class="rc-project"><strong>房间</strong></div>
- <div class="rc-modes" aria-label="工作模式"><button class="rc-mode" data-mode="edit" aria-pressed="true">布置</button><button class="rc-mode" data-mode="preview" aria-pressed="false">体验</button><button class="rc-mode" data-mode="walk" aria-pressed="false" title="第一人称在房间里走动：WASD 走，Shift＋左键拖动转头，Esc 退出">走进房间</button></div>
+ <div class="rc-modes" aria-label="工作模式"><button class="rc-mode" data-mode="edit" aria-pressed="true">布置</button><button class="rc-mode" data-mode="preview" aria-pressed="false">体验</button><button class="rc-mode" data-mode="walk" aria-pressed="false" title="第一人称在房间里走动：WASD 走，中键或 Shift＋左键拖动转头，Esc 退出">走进房间</button></div>
 </header>
 <main class="rc-stage">
  <div id="viewport" class="rc-canvas" role="application" tabindex="0" aria-label="三维房间。选择物品后拖动摇杆移动、圆盘旋转，Enter确认，Esc取消。"></div>
@@ -104,7 +104,7 @@
   <p id="selected-name" class="rc-object-title">挑一件物品，试着摆放</p>
   <p id="selected-category" class="rc-object-size">从房间或下方物品库开始</p>
   <div class="rc-state"><span class="rc-state-dot"></span><span id="session-status" aria-live="polite">选择 → 虚影预览 → 确认放置</span></div>
-  <p id="empty-selection" class="rc-idle-tip">单击已有物品可调整位置。Shift＋左键拖动空白处或未选中的物品可旋转视角；右键平移，滚轮缩放。</p>
+  <p id="empty-selection" class="rc-idle-tip">单击已有物品可调整位置。中键拖动可平移视角，也可用 Shift＋左键拖动空白处或未选中的物品；右键旋转，滚轮缩放。</p>
   <div id="selection-controls" hidden>
    <div class="rc-pending-actions">
     <button class="rc-action" hidden id="session-rotate-left">↶ 左转 15°</button><button class="rc-action" hidden id="session-rotate-right">↷ 右转 15°</button>
@@ -153,30 +153,31 @@
   <span id="selected-count" hidden>0</span>
  </aside>
  <aside class="rc-gesture-card" id="gesture-card" aria-label="手势" hidden>
-  <div class="rc-gesture-preview"><video id="gesture-video" autoplay muted playsinline></video><canvas id="gesture-skeleton" width="640" height="480" aria-hidden="true"></canvas><span class="rc-gesture-video-caption">镜像预览</span></div>
-  <div class="rc-hand-states" aria-label="双手识别状态">
-   <div id="gesture-left-tracking" data-state="missing"><span>左手 · 切换动作</span><strong id="gesture-left-state">未入镜</strong></div>
-   <div id="gesture-right-tracking" data-state="missing"><span>右手 · 操作物品</span><strong id="gesture-right">未入镜</strong></div>
+  <div class="rc-gesture-preview">
+   <video id="gesture-video" autoplay muted playsinline></video><canvas id="gesture-skeleton" width="640" height="480" aria-hidden="true"></canvas>
+   <div class="rc-hand-states" role="group" aria-label="双手识别状态">
+    <span id="gesture-left-tracking" data-state="missing">左手<span class="rc-sr-only" id="gesture-left-state">未入镜</span></span>
+    <span id="gesture-right-tracking" data-state="missing">右手<span class="rc-sr-only" id="gesture-right">未入镜</span></span>
+   </div>
   </div>
   <section class="rc-gesture-mode-section" aria-labelledby="gesture-mode-heading">
    <div class="rc-gesture-section-heading"><h2 id="gesture-mode-heading">左手选择动作</h2></div>
    <div class="rc-gesture-modes" role="group" aria-label="手势模式（左手比 1 / 2 / 3 / 4）">
-    <button type="button" data-gesture-mode="move" aria-pressed="true"><b>1</b>移动</button><button type="button" data-gesture-mode="height" aria-pressed="false"><b>2</b>抬高</button><button type="button" data-gesture-mode="scale" aria-pressed="false"><b>3</b>缩放</button><button type="button" data-gesture-mode="rotate" aria-pressed="false"><b>4</b>旋转</button>
+    <button type="button" data-gesture-mode="move" aria-pressed="true"><svg class="rc-mode-cube" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-room"/><use class="rc-mode-fill" href="#room-outline"/></svg><b>1</b>移动</button><button type="button" data-gesture-mode="height" aria-pressed="false"><svg class="rc-mode-cube" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-room"/><use class="rc-mode-fill" href="#room-outline"/></svg><b>2</b>抬高</button><button type="button" data-gesture-mode="scale" aria-pressed="false"><svg class="rc-mode-cube" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-room"/><use class="rc-mode-fill" href="#room-outline"/></svg><b>3</b>缩放</button><button type="button" data-gesture-mode="rotate" aria-pressed="false"><svg class="rc-mode-cube" viewBox="0 0 24 24" aria-hidden="true"><use href="#icon-room"/><use class="rc-mode-fill" href="#room-outline"/></svg><b>4</b>旋转</button>
    </div>
    <p id="gesture-left" class="rc-gesture-instruction">左手比 1 / 2 / 3 / 4，保持片刻切换动作。</p>
-   <div class="rc-gesture-meter" id="gesture-mode-meter" hidden><div><span>动作切换</span><output id="gesture-mode-percent" for="gesture-progress">0%</output></div><progress id="gesture-progress" max="1" value="0" aria-label="左手模式确认进度"></progress></div>
+   <progress class="rc-sr-only" id="gesture-progress" max="1" value="0" aria-label="左手模式确认进度" hidden></progress>
   </section>
   <section class="rc-gesture-next" id="gesture-next" data-state="waiting" aria-labelledby="gesture-next-title">
-   <span class="rc-gesture-next-label">接下来</span><h2 id="gesture-next-title" aria-live="polite" aria-atomic="true">等待摄像头开启</h2>
-   <p id="gesture-confirm">开启后，请将双手完整放入画面。</p>
-   <div class="rc-gesture-meter" id="gesture-confirm-meter" hidden><div><span>保持竖拇指</span><output id="gesture-confirm-percent" for="gesture-confirm-progress">0%</output></div><progress id="gesture-confirm-progress" max="1" value="0" aria-label="右手放置确认进度"></progress></div>
+   <h2 id="gesture-next-title" aria-live="polite" aria-atomic="true">等待摄像头开启</h2>
+   <div class="rc-gesture-meter" id="gesture-confirm-meter" hidden><div><span>手势进度</span><output id="gesture-confirm-percent" for="gesture-confirm-progress">0%</output></div><progress id="gesture-confirm-progress" max="1" value="0" aria-label="右手确认或取消进度"></progress></div>
   </section>
   <p class="rc-gesture-status" id="gesture-status" role="status" hidden></p>
  </aside>
  <div id="drop-label" class="rc-drop-label" hidden></div>
  <div id="selection-label" class="selection-label" hidden></div>
  <div id="open-hint" class="rc-open-hint" role="status" hidden></div>
- <div class="rc-help"><span id="interaction-help">Shift＋左键拖动旋转 · 右键拖动平移 · 滚轮缩放</span></div>
+ <div class="rc-help"><span id="interaction-help">右键拖动旋转 · 中键或 Shift＋左键拖动平移 · 滚轮缩放</span></div>
  <nav class="rc-view-tools" aria-label="场景与视角">
   <button class="rc-tool" id="overview" aria-label="恢复整体视角" data-view="overview">整体</button>
   <button class="rc-tool" id="top" aria-label="俯视房间" data-view="top">俯视</button>

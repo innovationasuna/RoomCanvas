@@ -60,3 +60,15 @@ describe('shared tracker lifecycle', () => {
     tracker.stop();
   });
 });
+
+it('cleans up immediately when resolving initialization resources throws', async () => {
+  vi.useFakeTimers();
+  const worker = new FakeWorker();
+  const tracker = new Tracker({createWorker:() => worker as unknown as Worker,
+    resources:() => {throw new Error('invalid resource base');}});
+  tracker.onError = vi.fn();
+  await expect(tracker.start()).rejects.toThrow('invalid resource base');
+  expect(worker.terminate).toHaveBeenCalledOnce();
+  expect(vi.getTimerCount()).toBe(0);
+  expect(tracker.onError).toHaveBeenCalledOnce();
+});

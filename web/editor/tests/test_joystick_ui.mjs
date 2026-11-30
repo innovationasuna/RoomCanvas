@@ -94,6 +94,15 @@ test('lift has a neutral zone, proportional speed, both directions and stops on 
   assert.deepEqual(f.calls.end, ['lift']);
 });
 
+test('continuous controls show a pending landing until the released pose has a result', () => {
+  const {ui, panel} = setup();
+  const hint = panel.querySelector('.rc-landing-hint');
+  ui.setState({enabled: true, landingDeferred: true, landing: '桌面'});
+  assert.equal(hint.textContent, '松手后检查落点');
+  ui.setState({enabled: true, landing: '地面'});
+  assert.equal(hint.textContent, '落点：地面');
+});
+
 test('pointer interruption, window blur, hidden document and disabled controls stop lift', () => {
   for (const interrupt of [
     f => emit(f.lift, 'pointercancel'),

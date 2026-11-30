@@ -16,7 +16,7 @@ export function mountLightingPanel({root, timeRoot, initialTime, initialIndoor, 
   let values = colorGrading(), time = timePreset(initialTime);
   let indoor = indoorLighting(initialIndoor), canLight = false;
   // With ceiling luminaires the switch is the room's lights; without, the invented central lamp.
-  let fixtures = 0;
+  let fixtures = 0, availability = null;
   const note = timeRoot.querySelector('.rc-lighting-note'), centralNote = note?.textContent;
   const lampName = () => fixtures ? `室内灯 · ${fixtures} 盏` : '中央顶灯';
   const format = (key, value) => key === 'exposure' ? `${value > 0 ? '+' : ''}${value.toFixed(2)} EV`
@@ -64,6 +64,8 @@ export function mountLightingPanel({root, timeRoot, initialTime, initialIndoor, 
     // How many ceiling luminaires light the room (0: the central lamp).
     setFixtures(count) {fixtures = count; update();},
     availability({time: canTime, grading: canGrade}) {
+      if (availability?.time === canTime && availability?.grading === canGrade) return;
+      availability = {time: canTime, grading: canGrade};
       select.disabled = !canTime;
       for (const choice of timeChoices) choice.disabled = !canTime;
       canLight = canTime;

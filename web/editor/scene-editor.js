@@ -420,17 +420,22 @@ function applyLayout() {
   room.updateMatrixWorld(true);
   layoutStamp++;
   if (!analogActive) lightingRig?.invalidateWindowReflection();
-  if (placement) placementStates = new Map(ids.filter(id => layout[id].visible !== false).map((id) => [id, placement.assess(id, layout)]));
+  if (placement && !holdingFreeObject()) placementStates = new Map(ids.filter(id => layout[id].visible !== false).map((id) => [id, placement.assess(id, layout)]));
   if (pending) refreshSession();
   updateDropProjection();
+  let libraryChanged = false;
   for (const row of $('#object-list').querySelectorAll('[data-object]')) {
     const id = row.dataset.object;
-    row.dataset.stored = String(layout[id].visible === false);
+    const stored = String(layout[id].visible === false);
+    const label = entities.get(id).sizeLabel;
+    if (row.dataset.stored === stored && row.querySelector('small').textContent === label) continue;
+    libraryChanged = true;
+    row.dataset.stored = stored;
     row.querySelector('.warehouse-state').textContent = layout[id].visible === false ? '待放置' : '在房间';
     row.querySelector('small').textContent = entities.get(id).sizeLabel;
     row.title = `${entities.get(id).name} · ${entities.get(id).sizeLabel}`;
   }
-  $('#object-count').textContent = `房间内 ${ids.filter(id => layout[id].visible !== false).length} 件 · 共 ${ids.length} 件`; 
+  if (libraryChanged) workspace.filterLibrary();
   updateInspector();
   if (!analogActive) renderer.shadowMap.needsUpdate = true;
   requestRender();
@@ -448,7 +453,7 @@ function updateInspector() {
   $('#reset-object').disabled = !ready || !selected || !!falling;
   updateSessionUI();
   const support = placementStates.get(selected)?.support;
-  joysticks?.setState({visible: !!selected && mode === 'edit', enabled: ready && !!selected && mode === 'edit' && !falling, wall: selected && placement?.isWall(selected), support: entities.get(support)?.name || '地面', landing:dropPlan ? dropPlan.label || (dropPlan.ok ? '地面' : '无可用落点') : ''});
+  joysticks?.setState({visible: !!selected && mode === 'edit', enabled: ready && !!selected && mode === 'edit' && !falling, wall: selected && placement?.isWall(selected), landingDeferred: holdingFreeObject(), support: entities.get(support)?.name || '地面', landing:dropPlan ? dropPlan.label || (dropPlan.ok ? '地面' : '无可用落点') : ''});
   for (const button of document.querySelectorAll('button[data-mode]')) button.disabled = !ready;
   workspace.update({ready, selected, pending: !!pending, busy: !!falling, mode, wall: !!selected && placement?.isWall(selected), view: activeView});
   if (!selected) {
@@ -496,9 +501,9 @@ function updateInspector() {
     $('#wall-preview-status').dataset.state = wallRelocation.valid ? 'ready' : wallRelocation.target ? 'blocked' : 'waiting';
     $('#apply-wall').disabled = !wallRelocation.candidate;
   }
-  $('#placement-state').textContent = state?.label || '检查放置面';
+  $('#placement-state').textContent = holdingFreeObject() ? '松手后检查落点' : state?.label || '检查放置面';
   $('#placement-state').dataset.state = state?.state || 'draft';
-  $('#placement-detail').textContent = motionNotice?.id === selected ? motionNotice.message : state?.detail || '';
+  $('#placement-detail').textContent = motionNotice?.id === selected ? motionNotice.message : holdingFreeObject() ? '' : state?.detail || '';
   $('#settle-object span').textContent = wall ? '贴合墙面' : '落到支撑面';
 }
 
@@ -698,7 +703,7 @@ function select(id, announce = true) {
     requestAnimationFrame(() => $('#selection-label').classList.add('just-selected'));
     if (announce) $('#status').textContent = `已选中${entities.get(id).name}，拖动或使用右侧连续拖动工具调整`;
     // After this frame is drawn, not in the first frame of a drag.
-    setTimeout(() => {if (selected === id) collision?.prepare(id);});
+    setTimeout(() => {if (selected === id && !holdingFreeObject()) collision?.prepare(id);});
   } else if (announce) $('#status').textContent = '点选物品，开始布置房间';
   updateInspector();
   requestRender();
@@ -752,7 +757,7 @@ function editObject(change, direction) {
   const before = copyLayout(layout), next = copyLayout(layout);
   change(next);
   const result = direction === 'reset' ? {ok: true} : direction === 'settle' ? placement.settle(selected, next) : placement.constrain(selected, before, next, pending?.gravity ? 'up' : direction);
-  const carried = result.ok ? placement.carry(selected, before, next) : result;
+  const carried = result.ok ? placement.carry(selected, before, next, holdingFreeObject() ? placementStates : undefined) : result;
   if (!carried.ok) {
     motionNotice = {id: selected, message: carried.message};
     if (pending) {pending.valid = false; pending.message = carried.message; updateSessionUI();}
@@ -899,6 +904,20 @@ function pickOpenable(clientX, clientY) {
   return openableAt({x: (clientX - rect.left) / rect.width * 2 - 1, y: -(clientY - rect.top) / rect.height * 2 + 1});
 }
 
+function finishPointerDrag(checkLanding = true) {
+  const press = pointerStart;
+  pointerStart = null;
+  if (!press?.moveObject) return;
+  if (press.dragged) analogActive = false;
+  const canvas = renderer.domElement;
+  if (canvas.hasPointerCapture(press.id)) canvas.releasePointerCapture(press.id);
+  releaseOrbit();
+  if (checkLanding && press.dragged && pending?.id === press.moveObject) {
+    pending.pause();
+    validateAfterRender();
+  }
+}
+
 function bindEvents() {
   $('#ground-grid').onchange = requestRender;
   const toolsMenu = $('#tools-menu');
@@ -940,7 +959,7 @@ function bindEvents() {
   window.addEventListener('pointercancel', finishHold);
   window.addEventListener('blur', finishHold);
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) {staticLighting?.pause(); finishHold();}
+    if (document.hidden) {staticLighting?.pause(); finishHold(); finishPointerDrag();}
     else {staticLighting?.resume(); requestRender();}
   });
   $('#step').addEventListener('change', finishHold);
@@ -1002,7 +1021,7 @@ function bindEvents() {
       event.preventDefault(); event.shiftKey ? redo() : undo(); return;
     }
     if (event.key === 'Escape') {
-      warehouse.setOpen(false); select(null); return;
+      finishPointerDrag(false); warehouse.setOpen(false); select(null); return;
     }
     if (event.altKey || event.metaKey || event.ctrlKey) return;
     if (pending && event.key === 'Enter') {event.preventDefault(); confirmSession(); return;}
@@ -1051,15 +1070,15 @@ function bindEvents() {
   renderer.domElement.addEventListener('contextmenu', event => event.preventDefault());
   // Only a drag that starts on an already selected object moves it. A first click only inspects.
   renderer.domElement.addEventListener('pointerdown', (event) => {
-    if (event.button === 1) event.preventDefault(); // Ignore middle presses, including the browser's autoscroll.
-    if (event.button !== 0 || !event.isPrimary) {pointerStart = null; return;}
-    // OrbitControls swaps PAN to rotation while Shift is held. Plain left-drag remains reserved for objects.
-    controls.mouseButtons.LEFT = event.shiftKey ? THREE.MOUSE.PAN : null;
+    if (event.button === 1) event.preventDefault(); // Reserve middle drag for the camera and suppress browser autoscroll.
+    if (event.button !== 0 || !event.isPrimary || analogActive || gesture || pending?.placeWhenChecked) return;
+    // OrbitControls swaps ROTATE to panning while Shift is held. Plain left-drag remains reserved for objects.
+    controls.mouseButtons.LEFT = event.shiftKey ? THREE.MOUSE.ROTATE : null;
     pointerStart = {x: event.clientX, y: event.clientY, id: event.pointerId, dragged: false};
     if (mode === 'edit' && selected && !falling && !wallRelocation && (!pending || pending.locked) && pick(event.clientX, event.clientY) === selected) {
       pointerStart.moveObject = selected;
-      // Use the same floor projection at press and drag, so grabbing an edge does not jump.
-      const {point} = placementPoint(event.clientX, event.clientY), entity = entities.get(selected);
+      pointerStart.planeY = dragPlaneHeight(selected);
+      const {point} = placementPoint(event.clientX, event.clientY, pointerStart.planeY), entity = entities.get(selected);
       pointerStart.grab = point ? {x: point.x - entity.origin.x - layout[selected].x, z: point.z - entity.origin.z - layout[selected].z} : null;
       controls.enabled = false;
       renderer.domElement.setPointerCapture(event.pointerId);
@@ -1067,13 +1086,20 @@ function bindEvents() {
   }, {capture: true});
   renderer.domElement.addEventListener('pointermove', (event) => {
     if (mode === 'walk') return;
-    if (pointerStart && Math.hypot(event.clientX - pointerStart.x, event.clientY - pointerStart.y) > 5) pointerStart.dragged = true;
-    if (pointerStart?.moveObject && pointerStart.dragged && event.buttons) {
-      if (!pending) beginSession(pointerStart.moveObject);
-      workspace.setTool('move'); analogActive = true;
-      followPointer(event.clientX, event.clientY, true, pointerStart.grab);
-      host.style.cursor = 'grabbing';
-      return;
+    const press = pointerStart;
+    if (press?.id === event.pointerId && (event.buttons & 1)) {
+      if (!press.dragged && Math.hypot(event.clientX - press.x, event.clientY - press.y) > 5) {
+        press.dragged = true;
+        if (press.moveObject) {
+          workspace.setTool('move');
+          beginContinuousPreview(press.moveObject);
+        }
+      }
+      if (press.dragged && press.moveObject) {
+        followPointer(event.clientX, event.clientY, true, press.grab, press.planeY);
+        host.style.cursor = 'grabbing';
+        return;
+      }
     }
     if (event.buttons || event.pointerType !== 'mouse') return;
     if (pending && !pending.locked) {
@@ -1090,15 +1116,10 @@ function bindEvents() {
     // Hover only changes the DOM cursor. Keep the settled frame and its AO cache intact.
   });
   renderer.domElement.addEventListener('pointerup', (event) => {
+    if (pointerStart?.id !== event.pointerId) return;
     if (mode === 'walk') {pointerStart = null; return;}
-    if (pointerStart?.id === event.pointerId && pointerStart.moveObject) {
-      const moved = pointerStart.dragged;
-      pointerStart = null; analogActive = false; releaseOrbit();
-      if (renderer.domElement.hasPointerCapture(event.pointerId)) renderer.domElement.releasePointerCapture(event.pointerId);
-      if (moved) {if (pending) pending.locked = true; validateAfterRender();}
-      return;
-    }
-    if (pointerStart?.id === event.pointerId && !pointerStart.dragged && event.button === 0) {
+    if (pointerStart.moveObject) {finishPointerDrag(); return;}
+    if (!pointerStart.dragged && event.button === 0) {
       if (pending && wallRelocation) {
         const target = pickWall(event.clientX, event.clientY);
         if (target) {previewWall(target.name, target.point); lockWallPreview();}
@@ -1121,14 +1142,10 @@ function bindEvents() {
     if (selected !== id) inspectObject(id);
     if (selected === id) {event.preventDefault(); view('focus');}
   });
-  const finishPointerDrag = () => {
-    const moved = pointerStart?.moveObject && pointerStart.dragged;
-    pointerStart = null; analogActive = false; releaseOrbit();
-    if (moved && pending) {pending.locked = true; validateAfterRender();}
-  };
-  renderer.domElement.addEventListener('pointercancel', finishPointerDrag);
-  renderer.domElement.addEventListener('lostpointercapture', () => {if (pointerStart?.moveObject) finishPointerDrag();});
-  window.addEventListener('blur', finishPointerDrag);
+  const endCapturedDrag = event => {if (pointerStart?.id === event.pointerId) finishPointerDrag();};
+  renderer.domElement.addEventListener('pointercancel', endCapturedDrag);
+  renderer.domElement.addEventListener('lostpointercapture', endCapturedDrag);
+  window.addEventListener('blur', () => finishPointerDrag());
   renderer.domElement.addEventListener('pointerleave', () => {hovered = null; hideOpenHint();});
   window.addEventListener('pagehide', () => {joysticks?.stop(); finishHold(); persist();});
 }
@@ -1146,6 +1163,7 @@ function groupScene(gltf, originalMatrices) {
 function appendWarehouseRow(entity, first = false) {
   const card = warehouseRow(entity, {inspectObject, removeImportedObject, thumbnailSize: THUMBNAIL_SIZE});
   if (first) $('#object-list').prepend(card); else $('#object-list').appendChild(card);
+  if (first) workspace.filterLibrary();
 }
 
 function inspectObject(id) {
@@ -1178,6 +1196,7 @@ async function removeImportedObject(id) {
     const entity = forgetImportedObject(id, {entities, ids, layout, placementSpecs, history});
     const row = $(`[data-object="${id}"]`);
     (row.closest('.rc-imported-card') || row).remove();
+    workspace.filterLibrary();
     entity.group.removeFromParent();
     setSeeThrough(entity.group, false);
     entity.importMaterials.dispose(); disposeObjectTree(entity.group);
@@ -1199,9 +1218,29 @@ async function removeImportedObject(id) {
   }
 }
 
+let thumbnailWork = Promise.resolve();
+const thumbnailVersions = new WeakMap();
 function renderFurnitureThumbnails(list = entities.values(), operation = 'initial') {
+  const batch = [...list];
+  thumbnailWork = thumbnailWork.then(() => renderThumbnailBatch(batch, operation)).catch(error => {
+    console.warn('物品缩略图生成失败', error);
+  });
+  return thumbnailWork;
+}
+async function renderThumbnailBatch(list, operation) {
+  const version = entity => entity.importMaterials?.snapshot().mode || 'original';
+  const needed = entity => entities.get(entity.id) === entity && thumbnailVersions.get(entity) !== version(entity);
+  list = list.filter(needed);
+  if (!list.length) return;
+  const visible = entity => {
+    const row = $(`[data-object="${entity.id}"]`);
+    const rect = row?.getBoundingClientRect();
+    return !!rect && rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < innerHeight;
+  };
+  const priorities = new Map(list.map(entity => [entity, visible(entity)]));
+  list.sort((a, b) => Number(priorities.get(b)) - Number(priorities.get(a)));
+  await new Promise(requestAnimationFrame);
   const started = startStage();
-  list = [...list];
   // Render the actual grouped model, sharing its geometry/materials without mutating them.
   // One temporary context serves the entire shelf and is released after rendering.
   const previewRenderer = new THREE.WebGLRenderer({antialias: true, alpha: true, preserveDrawingBuffer: true});
@@ -1217,21 +1256,27 @@ function renderFurnitureThumbnails(list = entities.values(), operation = 'initia
   try {
     // Render-target textures belong to one WebGL context. Generate a tiny environment
     // in the preview context only for an explicit imported-PBR thumbnail batch.
-    if (environmentFactory && scene.environment && list.some(entity => entity.importMaterials?.snapshot().mode === 'pbr')) {
+    if (environmentFactory && scene.environment && list.some(entity => entity.importMaterials)) {
       try {previewEnvironment = environmentFactory(previewRenderer, previewScene, {intensity: scene.environmentIntensity});}
       catch (error) {console.warn('缩略图环境不可用，继续使用原灯光。', error);}
     }
     for (const entity of list) {
+      await new Promise(requestAnimationFrame);
+      if (!needed(entity) || sceneFailed) continue;
+      const row = $(`[data-object="${entity.id}"] .object-thumb`);
+      if (!row) continue;
       const bounds = new THREE.Box3().setFromObject(entity.group);
       const target = bounds.getCenter(new THREE.Vector3());
       const size = bounds.getSize(new THREE.Vector3());
       const model = entity.group.clone(true);
+      model.visible = true;
       model.matrixAutoUpdate = false;
       model.matrix.copy(entity.group.matrixWorld).premultiply(new THREE.Matrix4().makeTranslation(-target.x, -target.y, -target.z));
       previewScene.add(model);
       frameThumbnailCamera(THREE, previewCamera, size);
       previewRenderer.render(previewScene, previewCamera);
-      $(`[data-object="${entity.id}"] .object-thumb`).src = previewRenderer.domElement.toDataURL('image/png');
+      row.src = previewRenderer.domElement.toDataURL('image/png');
+      thumbnailVersions.set(entity, version(entity));
       previewScene.remove(model);
     }
   } finally {
@@ -1299,11 +1344,12 @@ function refreshSession() {
   if (!ready || !pending) return;
   const state = placementStates.get(selected);
   const installing = pending.before[selected].visible === false;
-  dropPlan = pending.gravity ? planDrop({previewOnly:analogActive}) : null;
+  const held = holdingFreeObject();
+  dropPlan = pending.gravity && !held ? planDrop({previewOnly:analogActive}) : null;
   const contact = !analogActive && !pending.gravity && (installing || placement.isWall(selected)) ? collision.checkPlacement(layout, [selected]) : null;
-  const valid = !analogActive && (pending.gravity ? dropPlan.ok && dropPlan.checked !== false : state?.state === 'stable' && !motionNotice?.previewInvalid && !motionNotice?.contactInvalid && (!contact || contact.ok));
+  const valid = !held && !analogActive && (pending.gravity ? dropPlan.ok && dropPlan.checked !== false : state?.state === 'stable' && !motionNotice?.previewInvalid && !motionNotice?.contactInvalid && (!contact || contact.ok));
   if (valid) pending.lastReachable = copyLayout(layout);
-  pending.update(layout, valid, pending.gravity ? dropPlan.message : contact && !contact.ok ? `这里会碰到${contact.other?.name || '其他物品'}，请选择其他位置` : motionNotice?.message || state?.label || '等待落位');
+  pending.update(layout, valid, held ? '松手后检查落点' : pending.gravity ? dropPlan.message : contact && !contact.ok ? `这里会碰到${contact.other?.name || '其他物品'}，请选择其他位置` : motionNotice?.message || state?.label || '等待落位');
   const moved = ids.filter(id => id === selected || ['x','y','z','yaw'].some(key => Math.abs((layout[id][key] || 0) - (pending.before[id][key] || 0)) > 1e-9));
   const color = analogActive || (dropPlan?.checked === false && dropPlan.ok) ? 0xb39a62 : valid ? 0x62c6b1 : 0xed766b;
   const activeMeshes = new Set();
@@ -1364,8 +1410,10 @@ function beginSession(id) {
 }
 
 function cancelSession(announce = true) {
+  if (gesture && holdingFreeObject()) endGesture();
   cancelValidation();
   if (!pending) return;
+  finishPointerDrag(false);
   stopFall();
   joysticks?.stop();
   cancelValidation();
@@ -1381,7 +1429,7 @@ function cancelSession(announce = true) {
 }
 
 function confirmSession() {
-  if (!ready || !pending || falling) return;
+  if (!ready || !pending || falling || holdingFreeObject()) return;
   joysticks?.stop();
   cancelValidation();
   finishHold();
@@ -1422,9 +1470,13 @@ function completePlacement() {
 }
 
 // 抓取和相机环绕后的重定位必须使用同一投影，否则承托面高度会造成跳动。
-function placementPoint(clientX, clientY) {
+function placementPoint(clientX, clientY, planeY) {
   const rect = host.getBoundingClientRect();
   raycaster.setFromCamera(new THREE.Vector2((clientX-rect.left)/rect.width*2-1,-(clientY-rect.top)/rect.height*2+1), camera);
+  if (planeY !== undefined) {
+    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -planeY);
+    return {point: raycaster.ray.intersectPlane(plane, new THREE.Vector3()), target: null};
+  }
   let target = null;
   for (const hit of raycaster.intersectObject(room, true)) {
     const owner = hit.object.userData.editorId || null;
@@ -1438,7 +1490,7 @@ function placementPoint(clientX, clientY) {
   return {point, target};
 }
 
-function followPointer(clientX, clientY, force = false, grab = null) {
+function followPointer(clientX, clientY, force = false, grab = null, planeY) {
   if (!ready || !pending || (pending.locked && !force)) return;
   if (placement.isWall(selected)) {
     if (!wallRelocation) beginWallRelocation();
@@ -1447,7 +1499,7 @@ function followPointer(clientX, clientY, force = false, grab = null) {
     updateSessionUI();
     return;
   }
-  const {point, target} = placementPoint(clientX, clientY);
+  const {point, target} = placementPoint(clientX, clientY, planeY);
   if (!point) return;
   const before = pending.lastReachable, next = copyLayout(before), entity = entities.get(selected);
   delete next[selected].visible;
@@ -1458,7 +1510,7 @@ function followPointer(clientX, clientY, force = false, grab = null) {
   next[selected].y = layout[selected].y;
   motionNotice = null;
   const constrained = pending.gravity ? placement.constrain(selected, before, next, 'up') : target ? placement.settleAt(selected, next, point.y) : placement.constrain(selected, before, next, 'pointer');
-  const carried = constrained.ok ? placement.carry(selected, before, next) : constrained;
+  const carried = constrained.ok ? placement.carry(selected, before, next, holdingFreeObject() ? placementStates : undefined) : constrained;
   if (!carried.ok) {
     layout = next;
     motionNotice = {id:selected, previewInvalid:true, message:carried.message};
@@ -1476,7 +1528,7 @@ function followPointer(clientX, clientY, force = false, grab = null) {
   host.style.cursor = pending.valid ? 'crosshair' : 'not-allowed';
 }
 
-const OPEN_HELP = '点击门窗体验开合 · Shift＋左键拖动旋转 · 右键拖动平移 · 滚轮缩放';
+const OPEN_HELP = '点击门窗体验开合 · 右键拖动旋转 · 中键或 Shift＋左键拖动平移 · 滚轮缩放';
 function setMode(nextMode) {
   if (!ready) return;
   if (nextMode === 'walk' && !walk) return;
@@ -1519,7 +1571,7 @@ function exitWalk() {
   hideOpenHint();
 }
 function walkHelp() {
-  $('#interaction-help').textContent = 'WASD / 方向键走动 · Shift 快走 · Q / E 升高、降低视线 · Shift＋左键拖动转头 · 点门、柜门开关 · Esc 退出';
+  $('#interaction-help').textContent = 'WASD / 方向键走动 · Shift 快走 · Q / E 升高、降低视线 · 中键或 Shift＋左键拖动转头 · 点门、柜门开关 · Esc 退出';
 }
 function walkAim(at, event) {
   if (performance.now() - walkAimAt < 120) return;
@@ -1581,7 +1633,7 @@ function bindPlacementEvents() {
   });
 }
 
-// 右手操作家具、左手环绕独立进行；双手缩放时相机只接受缩放。
+// 右手操作家具或环绕视角；双手缩放时相机只接受缩放。
 // 松手只固定预览；显式确认才落下和保存，丢手也不提交。
 let gestureMode = 'move', gesture = null, gestureFrame = 0, gestureView = null, gestureScale = null, handHover = null;
 const handPointer = Object.assign(document.createElement('div'), {className: 'rc-hand-pointer', hidden: true});
@@ -1594,10 +1646,10 @@ for (const role of ['operator','helper']) {
   group.style.display = 'none'; fingerOverlay.appendChild(group);
 }
 document.body.append(fingerOverlay, handPointer, leftPointer);
-const GESTURE_HELP = {view: '观察：左手捏合环绕，松开固定视角',
-  move: '1 平面移动：保持当前高度，松手保留预览；右手拇指向上约 0.5 秒确认，向下取消并回原位',
-  height: '2 上下移动：松手保持悬空，可切到 1 平移；右手竖拇指约 0.5 秒确认',
-  scale: '3 场景缩放：双手捏合后拉开或靠近；缩放期间暂停左手环绕',
+const GESTURE_HELP = {view: '观察：右手捏合拖动视角，松开固定视角',
+  move: '1 平面移动：保持当前高度，松手后检查落点；右手拇指向上约 1 秒确认，向下取消并回原位',
+  height: '2 上下移动：松手保持悬空，可切到 1 平移；右手竖拇指约 1 秒确认',
+  scale: '3 场景缩放：双手捏合后拉开或靠近',
   rotate: '4 连续旋转：右手横移一画面宽度对应 1080°；松手预览，右手竖拇指确认'};
 // The middle of the camera image covers the whole editor, so a hand reaches the page's edges
 // without going to the image's edges, where hand tracking is least reliable.
@@ -1655,13 +1707,42 @@ function gestureStep(step) {
   // Frames arrive faster than a heavy piece can be checked; apply only the latest one.
   gestureFrame ||= requestAnimationFrame(() => {gestureFrame = 0; const next = gesture?.step; if (next) {gesture.step = null; next();}});
 }
+function lockGestureModes(locked) {
+  for (const button of document.querySelectorAll('[data-gesture-mode]')) button.disabled = locked;
+}
 function endGesture() {
+  lockGestureModes(false);
   cancelAnimationFrame(gestureFrame); gestureFrame = 0;
   gesture = null; analogActive = false; releaseOrbit();
   delete handPointer.dataset.label;
 }
 // 与移动使用同一承托面投影，保持手与物体的抓取偏移。
-function surfaceUnder({x, y}) {return placementPoint(x, y).point;}
+function surfaceUnder({x, y}) {return placementPoint(x, y, gesture?.planeY).point;}
+// Continuous object drags reuse the last checked supports until the input ends.
+function holdingFreeObject() {
+  return analogActive && !!pending?.gravity;
+}
+
+function beginContinuousPreview(id) {
+  cancelValidation();
+  analogActive = true;
+  if (pending?.id !== id) beginSession(id);
+  else if (holdingFreeObject()) {
+    refreshSession();
+    updateDropProjection();
+    updateInspector();
+  }
+  controls.enabled = false;
+}
+function dragPlaneHeight(id) {
+  if (placement.isWall(id)) return undefined;
+  return layout[id].visible === false ? floorY : new THREE.Box3().setFromObject(entities.get(id).group).min.y;
+}
+function startHandPreview(track, id) {
+  gesture = {...track, id, planeY: dragPlaneHeight(id)};
+  lockGestureModes(true);
+  beginContinuousPreview(id);
+}
 // 换拿家具不能隐式确认当前悬空预览。
 function canTakeAnotherPiece() {
   if (!pending) return true;
@@ -1683,7 +1764,7 @@ function applyCamera(pose) {
   camera.position.setFromSpherical(new THREE.Spherical(pose.radius, pose.phi, pose.theta)).add(controls.target);
   camera.zoom = pose.zoom; camera.updateProjectionMatrix();
   controls.update();
-  // 左手环绕后会立即重算右手抓取偏移，不能等到渲染才同步相机矩阵。
+  // 立即同步相机矩阵，供后续投影使用。
   // OrbitControls 的 lookAt 更新朝向，但射线投影读取的是 matrixWorld。
   camera.updateMatrixWorld();
   requestRender();
@@ -1698,8 +1779,12 @@ function rebaseGesture() {
   if (under) gesture.grab = {x:under.x - entity.origin.x - layout[gesture.id].x, z:under.z - entity.origin.z - layout[gesture.id].z};
 }
 const gesturePort = {
-  blocked: () => !ready || !!falling || !!pending?.placeWhenChecked,
+  blocked: () => !ready || !!falling || !!pointerStart?.moveObject || !!joystickBefore || !!pending?.placeWhenChecked,
   mode: () => gestureMode,
+  canHoldOrbit(hand) {
+    const point = handClient(hand);
+    return pinchTarget(point).kind === 'room' && !pick(point.x, point.y);
+  },
   begin(hand, kind) {
     const point = handClient(hand), target = pinchTarget(point);
     if (target.kind === 'control') {pressControl(target); return false;}
@@ -1711,6 +1796,7 @@ const gesturePort = {
       // The piece hangs on the hand; it enters the room only when the hand does.
       warehouse.setOpen(false);
       gesture = {...track, id: target.id, carrying: true};
+      lockGestureModes(true);
       handPointer.dataset.label = entities.get(target.id).name;
       $('#status').textContent = `拖着${entities.get(target.id).name} · 移进房间`;
       return true;
@@ -1722,12 +1808,10 @@ const gesturePort = {
     if (kind === 'rotate' && placement.isWall(id)) {showToast('壁挂物品会保持原来的朝向'); return false;}
     const placing = pending?.id === id;
     if (!placing && !canTakeAnotherPiece()) return false;
-    if (!placing) beginSession(id);
-    if (!pending) return false;
-    analogActive = true; controls.enabled = false;
+    startHandPreview(track, id);
     const under = surfaceUnder(point), entity = entities.get(id);
     const grab = under && {x: under.x - entity.origin.x - layout[id].x, z: under.z - entity.origin.z - layout[id].z};
-    gesture = {...track, id, grab, yaw: layout[id].yaw, height:layout[id].y || 0, lastHand:hand};
+    Object.assign(gesture, {grab, yaw: layout[id].yaw, height:layout[id].y || 0, lastHand:hand});
     $('#status').textContent = `${kind === 'move' ? '移动' : kind === 'height' ? '调整高度：' : '旋转'}${entity.name} · 松手保留预览，确认后放置`;
     return true;
   },
@@ -1737,11 +1821,9 @@ const gesturePort = {
     if (handTarget(point, false).kind !== 'room') return;
     if (gesture.carrying) {
       gesture.carrying = false; delete handPointer.dataset.label;
-      beginSession(gesture.id);
-      if (!pending) {endGesture(); return;}
-      analogActive = true; controls.enabled = false;
+      startHandPreview(gesture, gesture.id);
     }
-    gestureStep(() => {followPointer(point.x, point.y, true, gesture.grab); gesture.lastHand = hand;});
+    gestureStep(() => {followPointer(point.x, point.y, true, gesture.grab, gesture.planeY); gesture.lastHand = hand;});
   },
   height(hand) {
     if (!gesture) return;
@@ -1762,7 +1844,7 @@ const gesturePort = {
     if (!pending) return;
     pending.pause();
     validateAfterRender();
-    $('#status').textContent = '预览已保留 · 可切换模式调整；右手竖拇指约 0.5 秒、放置按钮或 Enter 确认';
+    $('#status').textContent = '预览已保留 · 可切换模式调整；右手竖拇指约 1 秒、放置按钮或 Enter 确认';
   },
   cancel() {
     if (!gesture) return;
@@ -1772,7 +1854,8 @@ const gesturePort = {
   },
   // The gesture page's “取消当前操作”, or its camera turned off.
   stop() {endGesture(); cancelSession(false);},
-  pointer(hand, helper) {
+  pointer(hand, leftHand) {
+    const helper = gestureMode === 'scale' ? leftHand : null;
     leftPointer.hidden = !helper?.fingertips;
     if (helper) {
       const p = handPoint(helper); leftPointer.style.left = `${p.u * 100}%`; leftPointer.style.top = `${p.v * 100}%`;
@@ -1809,6 +1892,7 @@ const gesturePort = {
   observe: {
     begin(hand, action, role) {
       const target = pinchTarget(handClient(hand));
+      if (role === 'empty-room' && target.kind !== 'room') return false;
       if (role !== 'helper' && (target.kind === 'control' || target.kind === 'shelf')) {
         if (target.kind === 'control') pressControl(target);
         else showToast('从物品库拖出请先切到移动模式（左手 1）');
@@ -1834,7 +1918,7 @@ const gesturePort = {
     begin(right, left) {
       if (!ready || gesture || falling) return false;
       gestureScale = {base:cameraState(), distance:Math.max(.04, Math.hypot(right.u-left.u,right.v-left.v))};
-      controls.enabled = false; $('#status').textContent = '双手缩放场景 · 左手环绕已暂停'; return true;
+      controls.enabled = false; $('#status').textContent = '双手缩放场景'; return true;
     },
     update(right, left) {
       if (!gestureScale) return;
@@ -1844,7 +1928,7 @@ const gesturePort = {
     },
     finish(interrupted) {
       gestureScale = null; releaseOrbit();
-      $('#status').textContent = interrupted ? '缩放已冻结 · 松手后继续' : '缩放结束 · 左手捏合可继续环绕';
+      $('#status').textContent = interrupted ? '缩放已冻结 · 松手后继续' : '缩放结束';
     },
   },
 };
@@ -2081,7 +2165,7 @@ async function load() {
   host.appendChild(renderer.domElement);
   controls = new OrbitControls(camera, renderer.domElement);
   // The capture listener enables left-button camera movement only for a Shift-drag.
-  controls.mouseButtons = {LEFT: null, MIDDLE: null, RIGHT: THREE.MOUSE.PAN};
+  controls.mouseButtons = {LEFT: null, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE};
   controls.enableDamping = false;
   controls.minZoom = .45; controls.maxZoom = 8;
   controls.minDistance = .2;
@@ -2221,17 +2305,13 @@ async function load() {
   $('#save-state').textContent = '原始布置 · 确认更改后自动保存';
   joysticks = mountJoysticks($('#adjust-controls'), {
     onStart(kind) {
-      if (!ready || !selected || falling || mode !== 'edit') return false;
-      if (!pending) beginSession(selected);
-      if (!pending) return false;
+      if (!ready || !selected || falling || gesture || pointerStart?.moveObject || analogActive || pending?.placeWhenChecked || mode !== 'edit') return false;
       workspace.setTool(kind === 'lift' ? 'height' : kind);
-      cancelValidation();
       finishHold();
       if (wallRelocation) {if (wallRelocation.candidate) lockWallPreview(); else endWallRelocation();}
       if (pending) pending.locked = true;
-      analogActive = true;
-      joystickBefore = copyLayout(layout); controls.enabled = false;
-      updateInspector();
+      joystickBefore = copyLayout(layout);
+      beginContinuousPreview(selected);
     },
     onMove(x, y, dt) {
       if (!selected) return;

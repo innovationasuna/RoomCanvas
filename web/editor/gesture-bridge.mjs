@@ -1,6 +1,6 @@
 // Receiver for the gesture page in gesture/ (protocol roomcanvas-gesture-v1). The gesture page
 // embeds this editor in an iframe, recognises hands in the browser and posts pointer frames;
-// this module turns them into move / height / rotate / release, independent left orbit, and
+// this module turns them into move / height / rotate / release, right-hand orbit, and
 // two-hand scaling. dual-hand-v2 advertises the extended signals. Scene work stays behind a port.
 export const PROTOCOL = 'roomcanvas-gesture-v1';
 export const MODES = ['move', 'height', 'scale', 'rotate', 'view'];
@@ -48,33 +48,34 @@ export function parseMessage(value) {
   return d;
 }
 
-// Pinch timing belongs to the recogniser. Right manipulation and left orbit have independent
-// lifetimes; a two-hand scale owns the camera until either hand releases.
+// A two-hand scale owns the camera until either hand releases.
 export class GestureInput {
   constructor(port) {
     this.port = port;
-    this.active = false; this.leftActive = false; this.dual = false;
+    this.active = false; this.dual = false;
     this.needsRelease = true; this.leftNeedsRelease = true;
+    this.orbitHoldSince = null;
     this.kind = 'move'; this.startU = 0;
     this.missingSince = null; this.leftMissingSince = null;
   }
   reset() {
-    if (this.leftActive || (this.active && this.kind === 'view')) this.port.observe.finish(true);
+    this.orbitHoldSince = null;
+    if (this.active && this.kind === 'view') this.port.observe.finish(true);
     if (this.dual) this.port.scale?.finish(true);
-    this.active = this.leftActive = this.dual = false;
+    this.active = this.dual = false;
     this.needsRelease = this.leftNeedsRelease = true;
     this.missingSince = this.leftMissingSince = null;
     this.port.pointer(null, null); this.port.cancel();
   }
   interruptRight() {
+    this.orbitHoldSince = null;
     if (this.active) {
       if (this.kind === 'view') this.port.observe.finish(false); else this.port.cancel();
     }
     this.active = false; this.needsRelease = true; this.missingSince = null;
   }
   interruptLeft() {
-    if (this.leftActive) this.port.observe.finish(false);
-    this.leftActive = false; this.leftNeedsRelease = true; this.leftMissingSince = null;
+    this.leftNeedsRelease = true; this.leftMissingSince = null;
   }
   interrupt() {
     if (this.dual) this.port.scale?.finish(true);
@@ -101,14 +102,13 @@ export class GestureInput {
     if (open(hand)) this.needsRelease = false;
     if (open(helper)) this.leftNeedsRelease = false;
     const blocked = this.port.blocked();
+    if (blocked || !hand?.pinching || hand.releasing || hand.ended) this.orbitHoldSince = null;
     if (this.dual) {
       if (!hand || !helper) return; // short tracking gap freezes both
       if (hand.ended || helper.ended) {
         this.port.scale.finish(false); this.dual = false;
         if (hand.ended) this.needsRelease = true;
         if (helper.ended) this.leftNeedsRelease = true;
-        // The remaining left pinch resumes from a fresh camera baseline, without a jump.
-        if (helper.pinching && !helper.releasing) this.leftActive = this.port.observe.begin(helper, 'orbit', 'helper');
         return;
       }
       if (!hand.releasing && !helper.releasing) this.port.scale.update(hand, helper);
@@ -116,20 +116,12 @@ export class GestureInput {
     }
     const mode = this.port.mode();
     if (!blocked && (mode === 'scale' || mode === 'view') && !this.needsRelease && !this.leftNeedsRelease && hand?.pinching && helper?.pinching && !hand.releasing && !helper.releasing) {
-      if (this.leftActive || (this.active && this.kind === 'view')) this.port.observe.finish(false);
-      this.active = this.leftActive = false;
+      if (this.active && this.kind === 'view') this.port.observe.finish(false);
+      this.active = false;
+      this.orbitHoldSince = null;
       this.dual = this.port.scale?.begin(hand, helper) ?? false;
       return;
     }
-    if (!this.leftNeedsRelease && helper) {
-      if (helper.started && !this.leftActive) this.leftActive = this.port.observe.begin(helper, 'orbit', 'helper');
-      if (this.leftActive) {
-        if (helper.ended) {this.port.observe.finish(false); this.leftActive = false; this.leftNeedsRelease = true;}
-        else if (helper.pinching && !helper.releasing) this.port.observe.update(helper);
-      }
-    }
-    // Camera orbit may continue while a released piece is checked or falling. In particular,
-    // consume the left release during validation so it cannot leave an observing session stuck.
     if (blocked) {
       if (this.active) this.interruptRight();
       if (hand?.pinching) this.needsRelease = true;
@@ -148,8 +140,18 @@ export class GestureInput {
       }
       return;
     }
+    if (hand.started && mode !== 'view' && this.port.canHoldOrbit?.(hand)) this.orbitHoldSince = now;
+    if (this.orbitHoldSince !== null) {
+      if (now - this.orbitHoldSince >= 500) {
+        this.orbitHoldSince = null;
+        this.kind = 'view';
+        this.active = this.port.observe.begin(hand, 'orbit', 'empty-room');
+        this.needsRelease = !this.active;
+      }
+      return;
+    }
     if (!hand.started) return;
-    if (mode === 'view' && hand.observation && !this.leftActive) {
+    if (mode === 'view' && hand.observation) {
       this.kind = 'view'; this.active = this.port.observe.begin(hand, hand.observation);
     } else if (['move','height','rotate'].includes(mode)) {
       this.kind = mode; this.startU = hand.u; this.active = this.port.begin(hand, mode);
@@ -196,7 +198,7 @@ export function connectGestureBridge(port, {win = window, doc = document, clock 
     if (d.type === 'hello') {connected = true; port.input.reset(); respond(); return;}
     if (!connected) return;
     if (d.type === 'stop') {lastFrame = 0; port.input.reset(); port.stop?.();}
-    if (d.type === 'mode' && !port.state().busy) {port.input.reset(); port.setMode(d.mode);}
+    if (d.type === 'mode' && !port.state().busy && port.state().phase !== 'preview') {port.input.reset(); port.setMode(d.mode);}
     if (d.type === 'confirm' || d.type === 'cancel') {
       const state = port.state(), age = clock.timeOrigin + clock.now() - d.sampleTime;
       // 确认只作用于同一个仍待放置的预览；拖动、缩放或过期请求不得排队补发。

@@ -1,12 +1,12 @@
 import type { Hand, TrackingFrame } from '../shared/types';
-import { CONFIG } from '../shared/config';
 import { validHand } from './number-mode';
 
-export const THUMB_CONFIRM = { holdMs: 500, neutralMs: 150, lossMs: 200 } as const;
+export const THUMB_CONFIRM = { holdMs: 1000, reverseRate: 2, lossMs: 200 } as const;
 export interface ThumbFeedback {
   phase: 'missing' | 'uncertain' | 'ambiguous' | 'waiting' | 'blocked' | 'neutral' | 'pose' | 'confirming' | 'sent';
   progress: number;
   action?: 'cancel';
+  retreating?: boolean;
 }
 const length = (v: number[]) => Math.hypot(...v);
 const subtract = (a: number[], b: number[]) => a.map((v, i) => v - b[i]);
@@ -43,62 +43,56 @@ export function isRightThumbsDown(hand: Hand, aspect = 4 / 3) {
 // 一次连续手型只发一次确认，并绑定当前预览；失踪、换手或换预览后不可续用计时。
 export class ThumbConfirmSelector {
   private feedback: ThumbFeedback = { phase: 'missing', progress: 0 };
-  constructor(private direction: 'up' | 'down' = 'up') {}
-  get state(): ThumbFeedback { return { ...this.feedback, ...(this.direction === 'down' ? {action: 'cancel' as const} : {}) }; }
-  private since: number | null = null;
-  private neutralSince: number | null = null;
-  private lastSeen: number | null = null;
-  private wrist: { x: number; y: number } | null = null;
-  private previewId: string | null = null;
-  private armed = true;
+  constructor(private direction?: 'up' | 'down') {}
+  get state(): ThumbFeedback { return {...this.feedback}; }
+  private balance = 0;
+  private previous: number | null = null;
+  private preview: string | null = null;
   private sent = false;
-
-  reset(requireNeutral = true) {
-    this.since = this.neutralSince = this.lastSeen = null;
-    this.wrist = null; this.previewId = null; this.armed = !requireNeutral; this.sent = false;
-    this.feedback = { phase: 'missing', progress: 0 };
+  reset() {
+    this.balance = 0;
+    this.previous = null;
+    this.preview = null;
+    this.sent = false;
+    this.feedback = {phase: 'missing', progress: 0};
   }
-  process(frame: TrackingFrame, aspect: number, previewId: string | null, allowed = true): string | null {
-    const candidates = frame.hands.filter(h => h.side === 'Right');
-    const right = candidates.length === 1 && validHand(candidates[0]) ? candidates[0] : undefined;
-    if (!right || !Number.isFinite(frame.timestamp)) {
+  process(frame: TrackingFrame, aspect: number, previewId: string | null, allowed = true, allowCancel = true): string | null {
+    const time = frame.timestamp;
+    if (!previewId || !allowed || !Number.isFinite(time)) {
       this.reset();
-      this.feedback.phase = candidates.length > 1 ? 'ambiguous' : candidates.length ? 'uncertain' : 'missing';
+      this.feedback.phase = previewId ? 'blocked' : 'waiting';
       return null;
     }
-    const wrist = right.landmarks[0], time = frame.timestamp;
-    if ((this.lastSeen !== null && (time <= this.lastSeen || time - this.lastSeen >= THUMB_CONFIRM.lossMs)) ||
-        (this.wrist && Math.hypot(wrist.x - this.wrist.x, wrist.y - this.wrist.y) > CONFIG.identityRadius)) this.reset();
-    this.wrist = wrist; this.lastSeen = time;
-    const thumb = this.direction === 'down' ? isRightThumbsDown(right, aspect) : isRightThumbsUp(right, aspect);
-    if (this.previewId !== previewId) {
-      this.since = null;
-      if (this.previewId && previewId && thumb) this.armed = false;
-      this.previewId = previewId;
+    if (this.preview !== previewId || (this.previous !== null &&
+        (time < this.previous || time - this.previous >= THUMB_CONFIRM.lossMs))) this.reset();
+    if (!allowCancel && this.balance < 0) this.reset();
+    const dt = time - (this.previous ?? time);
+    this.previous = time;
+    this.preview = previewId;
+    const hands = frame.hands.filter(h => h.side === 'Right');
+    const hand = hands.length === 1 && validHand(hands[0]) ? hands[0] : undefined;
+    const sign = hand && isRightThumbsUp(hand, aspect) ? 1 : hand && isRightThumbsDown(hand, aspect) ? -1 : 0;
+
+    if (this.sent) {
+      if (sign === Math.sign(this.balance)) return null;
+      this.balance = 0;
     }
-    if (!thumb) {
-      this.since = null; this.neutralSince ??= time;
-      if (time - this.neutralSince >= THUMB_CONFIRM.neutralMs) { this.armed = true; this.sent = false; }
-      this.feedback = { phase: previewId ? 'pose' : 'waiting', progress: 0 };
-      return null;
+    this.sent = false;
+    const oldSign = Math.sign(this.balance);
+    let remaining = dt;
+    if (oldSign && oldSign !== sign) {
+      const rate = sign ? THUMB_CONFIRM.reverseRate : 1;
+      const spent = Math.min(remaining, Math.abs(this.balance) / rate);
+      this.balance -= oldSign * spent * rate;
+      remaining -= spent;
     }
-    this.neutralSince = null;
-    if (!previewId || !allowed) {
-      this.since = null;
-      if (!previewId) this.armed = false;
-      this.feedback = { phase: this.sent ? 'sent' : previewId ? 'blocked' : 'waiting', progress: this.sent ? 1 : 0 };
-      return null;
-    }
-    if (!this.armed) {
-      this.feedback = { phase: this.sent ? 'sent' : 'neutral', progress: this.sent ? 1 : 0 };
-      return null;
-    }
-    this.since ??= time;
-    const progress = Math.min(1, (time - this.since) / THUMB_CONFIRM.holdMs);
-    this.feedback = { phase: 'confirming', progress };
-    if (progress < 1) return null;
-    this.armed = false; this.sent = true; this.since = null;
-    this.feedback = { phase: 'sent', progress: 1 };
-    return previewId;
+    const canAccumulate = sign > 0 ? this.direction !== 'down' :
+      sign < 0 && allowCancel && this.direction !== 'up';
+    if (canAccumulate) this.balance += sign * remaining;
+    const progress = Math.min(1, Math.abs(this.balance) / THUMB_CONFIRM.holdMs);
+    this.feedback = {phase: progress === 1 ? 'sent' : progress || canAccumulate ? 'confirming' : hand ? 'pose' : 'missing',
+      progress, ...(progress && Math.sign(this.balance) !== sign ? {retreating:true} : {}), ...(this.balance < 0 || (!this.balance && sign < 0) ? {action: 'cancel' as const} : {})};
+    this.sent = progress === 1;
+    return this.sent ? previewId : null;
   }
 }

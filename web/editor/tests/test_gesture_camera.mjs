@@ -40,7 +40,7 @@ test('the left hand text follows the number recogniser', () => {
   assert.equal(leftHandText(left('selected', 4, 1)), '左手 4 → 转向');
   assert.equal(leftHandText(left('selected', 1, 1)), '左手 1 → 移动');
   assert.equal(leftHandText(left('blocked'), {rightHeld: true}), '先松开右手再选模式');
-  assert.equal(leftHandText(left('blocked'), {busy: true}), '操作结束后张掌再选模式');
+  assert.equal(leftHandText(left('blocked'), {busy: true}), '操作结束后可选模式');
 });
 
 test('frames reach the input; a left-hand number switches mode from an open hand', async () => {
@@ -149,4 +149,19 @@ test('拇指向下仅取消匹配且可操作的预览，拖动和缩放期间�
   assert.equal(cancels, 0);
   r.input.dual = false; send('current-preview');
   assert.equal(cancels, 1);
+});
+
+test('an older start result cannot overwrite a restarted camera status', async () => {
+  const r = rig();
+  await r.camera.start();
+  const pending = [];
+  r.lib.runtime.start = () => new Promise(resolve => pending.push(resolve));
+  const first = r.camera.start();
+  const second = r.camera.start();
+  pending[1](true);
+  assert.equal(await second, true);
+  pending[0](false);
+  assert.equal(await first, false);
+  assert.equal(r.camera.on, true);
+  assert.equal(r.shown.feedback.lifecycle, 'tracking');
 });

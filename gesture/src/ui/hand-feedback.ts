@@ -9,17 +9,19 @@ const EDGES = [[0,1],[1,2],[2,3],[3,4],[0,5],[5,6],[6,7],[7,8],[5,9],[9,10],
   [10,11],[11,12],[9,13],[13,14],[14,15],[15,16],[13,17],[0,17],[17,18],[18,19],[19,20]];
 
 export function numberFeedback(state: NumberFeedback) {
+  if (state.retreating && state.digit) return NUMBER_LABELS[state.digit] + ' · 切换进度回退中';
   if (state.phase === 'missing') return '左手未识别 · 请将整只手放入画面';
   if (state.phase === 'uncertain') return '左手判断不稳定 · 请让掌面朝向摄像头';
   if (state.phase === 'ambiguous') return '左手身份不明确 · 请分开双手';
-  if (state.phase === 'blocked') return '操作中 · 结束后张掌，再选择 1 / 2 / 3 / 4';
-  if (state.phase === 'neutral') return '请先张掌（拇指展开），再摆出数字';
+  if (state.phase === 'blocked') return '操作中 · 结束后直接选择 1 / 2 / 3 / 4';
+  if (state.phase === 'neutral') return '请比出数字并保持 1 秒';
   if (state.digit) return '左手 ' + state.digit + ' · ' + NUMBER_LABELS[state.digit] +
-    (state.phase === 'selected' ? ' · 已切换' : ' · 确认 ' + Math.round(state.progress * 100) + '%');
+    (state.phase === 'selected' ? ' · 已选择' : ' · 确认 ' + Math.round(state.progress * 100) + '%');
   return '左手已识别 · 1 平移 / 2 高度 / 3 缩放 / 4 旋转';
 }
 
 export function thumbFeedback(state: ThumbFeedback) {
+  if (state.retreating) return state.action === 'cancel' ? '取消进度回退中' : '确认进度回退中';
   if (state.action === 'cancel' && state.phase === 'confirming') return `右手拇指向下 · 取消 ${Math.round(state.progress * 100)}%`;
   if (state.action === 'cancel' && state.phase === 'sent') return '已发送取消请求 · 恢复原位置';
   switch (state.phase) {
@@ -28,10 +30,10 @@ export function thumbFeedback(state: ThumbFeedback) {
     case 'ambiguous': return '右手身份不明确 · 请分开双手';
     case 'waiting': return '先选择物品，调整后松手保留预览';
     case 'blocked': return '请先结束拖动或缩放，等待放置检查';
-    case 'neutral': return '请先放下拇指，再重新竖起确认';
+    case 'neutral': return '拇指向上确认，向下取消';
     case 'confirming': return `右手竖拇指 · 确认 ${Math.round(state.progress * 100)}%`;
     case 'sent': return '已发送放置确认 · 结果见房间提示';
-    default: return '右手拇指向上确认、向下取消，四指收拢，保持约 0.5 秒';
+    default: return '右手拇指向上确认、向下取消，四指收拢，保持 1 秒';
   }
 }
 

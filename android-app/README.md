@@ -72,4 +72,4 @@ cp android-app/app/build/outputs/apk/debug/app-debug.apk output/android/RoomCanv
 ./scripts/start_android_emulator.command
 ```
 
-测试扫码导入时，保持电脑服务运行，在模拟器浏览器打开分享链接，把电脑 IP 换为 `10.0.2.2`，保留分享端口（默认 7881）和 `/s/<分享标识>/`。真机使用电脑的局域网 IP。[启动脚本](../scripts/start_android_emulator.command) · [模拟器验证与真机边界](../docs/MOBILE_HANDOFF.md#本地-android-模拟器2026-11-23)
+启动脚本为模拟器分配 3 GB 内存。测试扫码导入时，保持电脑服务运行，在模拟器浏览器打开分享链接，把电脑 IP 换为 `10.0.2.2`，保留分享端口（默认 7881）和 `/s/<分享标识>/`。真机使用电脑的局域网 IP。[启动脚本](../scripts/start_android_emulator.command) · [模拟器验证与真机边界](../docs/MOBILE_HANDOFF.md#本地-android-模拟器2026-11-23)

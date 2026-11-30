@@ -30,7 +30,7 @@ if "$ROOMCANVAS_ADB" -s "$ROOMCANVAS_DEVICE" get-state >/dev/null 2>&1; then
 else
   mkdir -p "$ROOMCANVAS_LOG_DIR"
   nohup "$ROOMCANVAS_SDK_ROOT/emulator/emulator" -avd "$ROOMCANVAS_AVD_NAME" \
-    -port "$ROOMCANVAS_EMULATOR_PORT" -memory 2048 -cores 2 -gpu auto \
+    -port "$ROOMCANVAS_EMULATOR_PORT" -memory 3072 -cores 2 -gpu auto \
     -no-boot-anim -no-snapshot-save -camera-back none -camera-front none \
     >"$ROOMCANVAS_LOG_DIR/emulator.log" 2>&1 </dev/null &
   ROOMCANVAS_EMULATOR_PID=$!

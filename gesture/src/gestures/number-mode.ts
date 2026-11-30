@@ -1,12 +1,12 @@
 import type { Hand, TrackingFrame } from '../shared/types';
 import { CONFIG } from '../shared/config';
 
-export const NUMBER_CONFIG = { holdMs: 400, neutralMs: 150, lossMs: 200 } as const;
+export const NUMBER_CONFIG = { holdMs: 1000, lossMs: 200 } as const;
 export type NumberMode = 1 | 2 | 3 | 4;
 export const NUMBER_MODES = {1:'move', 2:'height', 3:'scale', 4:'rotate'} as const;
 export const NUMBER_LABELS = {1:'平面移动', 2:'上下移动', 3:'双手缩放', 4:'连续旋转'} as const;
 export interface NumberFeedback {
-  detected: boolean; digit: NumberMode | null; progress: number;
+  retreating?: boolean; detected: boolean; digit: NumberMode | null; progress: number;
   phase: 'missing' | 'uncertain' | 'ambiguous' | 'pose' | 'neutral' | 'blocked' | 'confirming' | 'selected';
 }
 const distance = (a: number[], b: number[]) => Math.hypot(...a.map((v, i) => v - b[i]));
@@ -50,53 +50,56 @@ export function classifyLeftNumber(hand: Hand, aspect = 4 / 3): NumberMode | nul
     pattern === '1111' && thumbFolded ? 4 : null;
 }
 
-// One event per stable pose. Busy/lost tracking requires a neutral pose before rearming.
 export class NumberModeSelector {
-  private feedback: NumberFeedback = { detected:false,digit:null,progress:0,phase:'missing' };
-  get state(): NumberFeedback { return { ...this.feedback }; }
-  private pending: NumberMode | null = null;
-  private lastDigit: NumberMode | null = null;
-  private since = 0;
-  private neutralSince: number | null = null;
-  private armed = true;
-  private lastSeen: number | null = null;
-  private wrist: { x: number; y: number } | null = null;
-  reset(requireNeutral = true) {
-    this.pending = null; this.lastDigit = null; this.neutralSince = null; this.armed = !requireNeutral;
-    this.lastSeen = null; this.wrist = null;
-    this.feedback = { detected:false,digit:null,progress:0,phase:'missing' };
+  private feedback: NumberFeedback = {detected:false, digit:null, progress:0, phase:'missing'};
+  get state(): NumberFeedback { return {...this.feedback}; }
+  private readonly elapsed = new Map<NumberMode, number>();
+  private previous: number | null = null;
+  private wrist: Hand['landmarks'][number] | null = null;
+
+  reset() {
+    this.elapsed.clear();
+    this.previous = null;
+    this.wrist = null;
+    this.feedback = {detected:false, digit:null, progress:0, phase:'missing'};
   }
-  process(frame: TrackingFrame, aspect: number, allowed: boolean): NumberMode | null {
+
+  process(frame: TrackingFrame, aspect: number, allowed: boolean, currentMode?: string): NumberMode | null {
     const candidates = frame.hands.filter(h => h.side === 'Left');
     const left = candidates.length === 1 && validHand(candidates[0]) ? candidates[0] : undefined;
-    if (!allowed) { this.pending = null; this.neutralSince = null; this.armed = false; }
-    if (!left) {
-      this.feedback = { detected:false,digit:null,progress:0,phase:candidates.length>1?'ambiguous':candidates.length?'uncertain':'missing' };
-      this.pending = null; this.neutralSince = null;
-      if (this.lastSeen !== null && frame.timestamp - this.lastSeen >= NUMBER_CONFIG.lossMs) this.armed = false;
+    const digit = left ? classifyLeftNumber(left, aspect) : null;
+    const time = frame.timestamp;
+    if (!allowed || !Number.isFinite(time)) {
+      this.reset();
+      this.feedback = {detected:!!left, digit, progress:0, phase:'blocked'};
       return null;
     }
-    if (this.lastSeen !== null && frame.timestamp - this.lastSeen >= NUMBER_CONFIG.lossMs) this.armed = false;
-    const wrist = left.landmarks[0];
-    if (this.wrist && Math.hypot(wrist.x - this.wrist.x, wrist.y - this.wrist.y) > CONFIG.identityRadius) {
-      this.armed = false; this.pending = null;
+    const wrist = left?.landmarks[0];
+    if ((this.previous !== null && (time < this.previous || time - this.previous >= NUMBER_CONFIG.lossMs)) ||
+        (wrist && this.wrist && Math.hypot(wrist.x-this.wrist.x, wrist.y-this.wrist.y) > CONFIG.identityRadius)) this.reset();
+    if (wrist) this.wrist = wrist;
+    const dt = time - (this.previous ?? time);
+    this.previous = time;
+    if (this.feedback.phase === 'selected' && digit === this.feedback.digit &&
+        (!currentMode || (digit && NUMBER_MODES[digit] === currentMode))) return null;
+
+    const advancing = digit && NUMBER_MODES[digit] !== currentMode ? digit : null;
+    for (const [mode, elapsed] of this.elapsed) {
+      if (mode === advancing) continue;
+      if (elapsed <= dt || NUMBER_MODES[mode] === currentMode) this.elapsed.delete(mode);
+      else this.elapsed.set(mode, elapsed - dt);
     }
-    this.wrist = wrist; this.lastSeen = frame.timestamp;
-    const digit = classifyLeftNumber(left, aspect);
-    if (!allowed) { this.feedback={detected:true,digit,progress:0,phase:'blocked'}; return null; }
-    if (digit === null) {
-      this.feedback={detected:true,digit:null,progress:0,phase:'pose'};
-      this.pending = null; this.neutralSince ??= frame.timestamp;
-      if (frame.timestamp - this.neutralSince >= NUMBER_CONFIG.neutralMs) { this.armed = true; this.lastDigit = null; }
+    if (advancing) this.elapsed.set(advancing, (this.elapsed.get(advancing) ?? 0) + dt);
+    const previous = this.feedback.digit;
+    const candidate = advancing ?? (previous && this.elapsed.has(previous) ? previous : null);
+    if (!candidate && digit && NUMBER_MODES[digit] === currentMode) {
+      this.feedback = {detected:true, digit, progress:0, phase:'selected'};
       return null;
     }
-    this.neutralSince = null;
-    if (!this.armed) { this.pending=null;this.feedback={detected:true,digit,progress:0,phase:'neutral'};return null; }
-    if (digit === this.lastDigit) { this.pending=null;this.feedback={detected:true,digit,progress:1,phase:'selected'};return null; }
-    if (digit !== this.pending) { this.pending = digit; this.since = frame.timestamp; this.feedback={detected:true,digit,progress:0,phase:'confirming'}; return null; }
-    this.feedback={detected:true,digit,progress:Math.min(1,(frame.timestamp-this.since)/NUMBER_CONFIG.holdMs),phase:'confirming'};
-    if (frame.timestamp - this.since < NUMBER_CONFIG.holdMs) return null;
-    this.lastDigit = digit; this.pending = null;this.feedback={detected:true,digit,progress:1,phase:'selected'};
-    return digit;
+    const progress = candidate ? Math.min(1, (this.elapsed.get(candidate) ?? 0) / NUMBER_CONFIG.holdMs) : 0;
+    if (progress === 1) this.elapsed.clear();
+    this.feedback = {detected:!!left, digit:candidate, progress, ...(progress && candidate !== digit ? {retreating:true} : {}), phase:progress === 1 ? 'selected' :
+      candidate ? 'confirming' : left ? 'pose' : candidates.length > 1 ? 'ambiguous' : candidates.length ? 'uncertain' : 'missing'};
+    return progress === 1 ? candidate : null;
   }
 }
