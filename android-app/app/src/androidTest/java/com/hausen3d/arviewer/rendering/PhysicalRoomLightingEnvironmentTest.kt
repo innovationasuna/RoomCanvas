@@ -216,19 +216,17 @@ class PhysicalRoomLightingEnvironmentTest {
         assertEquals(LightManager.Type.FOCUSED_SPOT, central.type)
         assertVector(floatArrayOf(0f, 2.65f, 0f), ceiling.position)
         assertVector(floatArrayOf(
-            ceiling.position[0] + (window.position[0] - ceiling.position[0]) *
-                RoomLightLayout.CEILING_BOUNCE_WINDOW_SHIFT,
-            2.65f - RoomLightLayout.CEILING_BOUNCE_EXTRA_DROP_M,
-            ceiling.position[2] + (window.position[2] - ceiling.position[2]) *
-                RoomLightLayout.CEILING_BOUNCE_WINDOW_SHIFT
+            ceiling.position[0] + (window.position[0] - ceiling.position[0]) * 0.20f,
+            2.65f - 1.20f,
+            ceiling.position[2] + (window.position[2] - ceiling.position[2]) * 0.20f
         ), central.position)
         assertVector(floatArrayOf(0f, 1f, 0f), central.direction)
         assertEquals(window.color, central.color)
         assertTrue(central.intensity < ceiling.intensity)
         corners.forEachIndexed { index, corner ->
             assertVector(floatArrayOf(
-                -4f + RoomLightLayout.CEILING_CORNER_BOUNCE_INSET_M,
-                2.65f - RoomLightLayout.CEILING_BOUNCE_EXTRA_DROP_M,
+                -4f + 0.45f,
+                2.65f - 1.20f,
                 if (index == 0) -1.6f else 1.6f
             ), corner.position)
             assertEquals(window.color, corner.color)

@@ -218,7 +218,21 @@ class PhysicalRoomLighting(private val sceneView: SceneView) {
             val renderable = renderableManager.getInstance(entity)
             renderableManager.getAxisAlignedBoundingBox(renderable, box)
             transformManager.getWorldTransform(transformManager.getInstance(entity), transform)
-            NamedRoomBounds(name, box.transform(transform), ancestors(entity), entity)
+            val ancestors = ancestors(entity)
+            val geometry = if (name.startsWith("window", ignoreCase = true) ||
+                ancestors.any { it.name.startsWith("window", ignoreCase = true) }
+            ) {
+                RoomLightGeometry(
+                    localBounds = box.toRoomBounds(),
+                    xAxis = Vec3(transform[0], transform[1], transform[2]),
+                    yAxis = Vec3(transform[4], transform[5], transform[6]),
+                    zAxis = Vec3(transform[8], transform[9], transform[10]),
+                    translation = Vec3(transform[12], transform[13], transform[14])
+                )
+            } else {
+                null
+            }
+            NamedRoomBounds(name, box.transform(transform), ancestors, entity, geometry)
         }
     }
 
