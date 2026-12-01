@@ -1025,7 +1025,6 @@ class VrWalkthroughActivity : AppCompatActivity() {
         val wasArEnabled = currentExperiment.quality.arEnabled
         currentExperiment = experiment
         roomLighting.applyQuality(experiment.quality)
-        modelNode?.let { roomLighting.applyTo(it) }
         if (BuildConfig.DEBUG) perfMonitor.setExperiment(experiment.name)
 
         if (wasArEnabled && !experiment.quality.arEnabled) {
