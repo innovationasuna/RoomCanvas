@@ -545,3 +545,6 @@ body {background:var(--rc-bg);font-size:14px}
   #rc-placement-demo .rc-help-dialog .rc-dialog-actions .rc-action {min-height:44px;padding:9px 12px}
   #rc-placement-demo .rc-help-dialog .rc-help-close {min-height:44px;width:44px}
 }
+#showcase-dialog {width:min(1280px,96vw);height:min(850px,94dvh);padding:0;overflow:hidden;border:1px solid var(--rc-line);border-radius:14px;background:var(--rc-panel)}
+#showcase-dialog::backdrop {background:#171814aa}
+#showcase-dialog iframe {display:block;width:100%;height:100%;border:0}

@@ -4,7 +4,9 @@ export function warehouseRow(entity, {inspectObject, removeImportedObject, thumb
   row.className = 'object-row'; row.dataset.object = entity.id;
   row.setAttribute('aria-pressed', 'false');
   row.setAttribute('aria-label', `${entity.name}，查看与布置`);
-  row.innerHTML = `<span class="warehouse-state">在房间</span><img class="object-thumb" alt="" width="${thumbnailSize.width}" height="${thumbnailSize.height}"><span class="object-copy"><strong>${entity.name}</strong><small>${entity.category}</small></span><span class="object-dot" aria-hidden="true"></span>`;
+  row.innerHTML = `<span class="warehouse-state">在房间</span><img class="object-thumb" alt="" width="${thumbnailSize.width}" height="${thumbnailSize.height}"><span class="object-copy"><strong></strong><small></small></span><span class="object-dot" aria-hidden="true"></span>`;
+  row.querySelector('strong').textContent = entity.name;
+  row.querySelector('small').textContent = entity.category;
   row.onclick = () => {
     inspectObject(entity.id);
   };

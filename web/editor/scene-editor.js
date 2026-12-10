@@ -46,12 +46,16 @@ import {mountMobileShare} from './mobile-share.mjs';
 import {offsetDecals} from './decals.mjs';
 
 const $ = (selector) => document.querySelector(selector);
+const query = new URLSearchParams(location.search);
+const showcase = query.get('showcase') === '1';
+const showcaseDialog = showcase ? $('#showcase-dialog') : null;
 const host = $('#viewport');
 const warehouse = mountWarehouseDrawer({panel: $('#object-panel'), content: $('#warehouse-content'),
   toggle: $('#list-toggle'), close: $('#close-list'), onOpenChange: open => workspace.libraryVisibility(open)});
 workspace.bindLibrary(warehouse.setOpen);
 const gestureFeedbackPanel = mountGestureFeedback($('#gesture-card'));
-mountMobileShare({button: $('#mobile-share'), capture: () => {
+if (showcase) $('#mobile-share').hidden = true;
+else mountMobileShare({button: $('#mobile-share'), capture: () => {
   if (!ready || !room) throw new Error('房间尚未加载完成');
   if (pending || falling || analogActive) throw new Error('请先确认或取消当前调整，再导出房间');
   const walls = placement.wallTargets();
@@ -68,7 +72,6 @@ mountMobileShare({button: $('#mobile-share'), capture: () => {
 // The room directory: ?room=<id> for a room of the home page (web/rooms.json); ?scene=<relative
 // path> for any other room directory in the repository, e.g. ?scene=../../samples/room3; beside
 // a published preview (<room>/preview/editor/) with neither.
-const query = new URLSearchParams(location.search);
 const stageSamples = query.has('lightingLab') ? [] : null;
 function startStage() {
   return stageSamples && performance.now();
@@ -1779,7 +1782,7 @@ function rebaseGesture() {
   if (under) gesture.grab = {x:under.x - entity.origin.x - layout[gesture.id].x, z:under.z - entity.origin.z - layout[gesture.id].z};
 }
 const gesturePort = {
-  blocked: () => !ready || !!falling || !!pointerStart?.moveObject || !!joystickBefore || !!pending?.placeWhenChecked,
+  blocked: () => !!showcaseDialog?.open || !ready || !!falling || !!pointerStart?.moveObject || !!joystickBefore || !!pending?.placeWhenChecked,
   mode: () => gestureMode,
   canHoldOrbit(hand) {
     const point = handClient(hand);
@@ -1939,7 +1942,7 @@ const confirmationTarget = () => ({
   previewId: pending?.gestureId ?? null,
   allowed: ready && !!pending && !falling && !pending.placeWhenChecked && !gesture && !gestureScale && !analogActive,
 });
-const gestureState = () => ({busy: !ready || !!falling || !!pending?.placeWhenChecked,
+const gestureState = () => ({busy: !!showcaseDialog?.open || !ready || !!falling || !!pending?.placeWhenChecked,
   phase: falling || pending?.placeWhenChecked ? 'validating' : gesture ? 'preview' : gestureView || gestureScale ? 'observing' : 'idle'});
 function setGestureMode(next) {
   gestureMode = next;
@@ -2025,6 +2028,17 @@ for (const button of document.querySelectorAll('[data-gesture-mode]')) {
 // preview (same frame, ~1/40 of the triangles) stands in for contact and collision checks.
 let addedCount = 0, importAsset = null;
 async function openImports() {
+  if (showcase) {
+    const {mountShowcaseImport} = await import('./showcase-import.mjs');
+    mountShowcaseImport({room: roomParam, toast: showToast, busy() {
+      if (!ready || falling || gesture || gestureView || gestureScale || analogActive || hold) return '请先结束当前操作，再重建物品';
+      if (pending) return '请先确认或取消当前物品的摆放，再重建物品';
+    }, place(run, asset, scale) {
+      warehouse.setOpen(false);
+      return importRun(run, asset.base, scale, asset.capabilities, asset.name);
+    }});
+    return;
+  }
   // "添加物体": photos → a new object on the same server, then straight into the room.
   const adder = mountAddObject({toast: showToast, onReady: async (run, asset) => {
     if (![...$('#import-run').options].some((option) => option.value === run)) $('#import-run').prepend(new Option(objectLabel(run), run));
@@ -2102,13 +2116,13 @@ async function importObject() {
   try {await importRun(run, base, scale, importAsset.capabilities);} finally {$('#import-object').disabled = !ready;}
   $('#import-menu').open = false;
 }
-async function importRun(run, base, scale, capabilities) {
+async function importRun(run, base, scale, capabilities, displayName = objectLabel(run)) {
   if (!ready) throw new Error('房间还没加载好');
   if (falling) throw new Error('请先等待当前物品放置完成');
   pauseAssetEditing();
   let changed = false, rebuilt = false;
   try {
-    $('#status').textContent = `正在载入 ${objectLabel(run)}…`;
+    $('#status').textContent = `正在载入 ${displayName}…`;
     const loader = new GLTFLoader();
     const modelStarted = startStage();
     const {full, light} = await loadModels(run, (url) => loader.loadAsync(url));
@@ -2116,7 +2130,7 @@ async function importRun(run, base, scale, capabilities) {
     finishStage('import', 'modelReadAndParse', modelStarted);
     cancelSession(false);
     const id = `added-${++addedCount}`, contact = `${id}:contact`;
-    const entity = createImportedEntity(THREE, {id, contact, full, light, base, scale, run, capabilities,
+    const entity = createImportedEntity(THREE, {id, contact, full, light, base, scale, run, capabilities, name: displayName,
       at: [center.x, floorY, center.z], units: config.units, mode: $('#import-lighting').checked ? 'pbr' : 'original'});
     const {group, name} = entity;
     changed = true;
@@ -2583,6 +2597,10 @@ const roomConfigReady = loadRoomConfig();
 // exists beside a published preview.
 if (sceneParam || roomParam) $('a[href="../?model=authored"]').hidden = true;
 else $('#home-link').removeAttribute('href');
+if (showcase) {
+  $('#home-link').href = '../showcase/#cases';
+  $('#home-link').title = '返回展示案例';
+}
 roomConfigReady.then(({title}) => {
   document.title = `RoomCanvas · ${title}`;
   $('.rc-project strong').textContent = title;

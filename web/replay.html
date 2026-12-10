@@ -32,6 +32,7 @@
   header .result {margin-left: auto; display: flex; gap: 8px; align-items: center; font-size: 13px;}
   header .back {font-size: 13px; color: var(--rc-muted); text-decoration: none; white-space: nowrap;}
   header .back:is(:hover, :focus-visible, :active) {color: var(--rc-green);}
+  header #showcase-editor {padding:6px 12px;border-radius:6px;background:var(--rc-green);color:var(--rc-bg);white-space:nowrap;text-decoration:none;font-weight:600;}
   .tag {display: inline-block; font-size: 11px; padding: 0 7px; border-radius: 99px;}
   .tag.warn {background: #3d2f2a; color: var(--rc-warn);}
   .tag.ok {background: var(--rc-active); color: var(--rc-green);}
@@ -160,6 +161,7 @@
   <span class="live" id="live" hidden>重建中</span>
   <span class="result" id="result"></span>
   <a class="back" href="./">← 房间与重建任务</a>
+  <a id="showcase-editor" hidden>进入布置 →</a>
 </header>
 <main>
   <aside class="side">

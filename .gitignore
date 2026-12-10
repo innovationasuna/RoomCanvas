@@ -20,6 +20,7 @@ node_modules/
 /runtime/
 # serve.py 缓存的已完成房间和重建回放（runs/room-cache/）
 /runs/
+/dist/
 /backends/
 
 # 示例房间的模型是 sample-rooms release 的附件（清单 samples/models.json），用 scripts/fetch_samples.py 获取

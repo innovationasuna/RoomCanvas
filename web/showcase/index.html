@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#252623" />
+    <title>RoomCanvas Showcase</title>
+    <link rel="icon" href="../icon.svg" />
+    <link rel="stylesheet" href="../theme.css" />
+    <link rel="stylesheet" href="./showcase.css" />
+    <script type="importmap">
+      {
+        "imports": { "three": "../vendor/build/three.module.js", "three/addons/": "../vendor/examples/jsm/" }
+      }
+    </script>
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="#home"
+        ><img src="../icon.svg" width="32" height="32" alt="" />RoomCanvas <span>Showcase</span></a
+      ><a id="back" href="#cases" hidden>案例列表</a><button id="close" hidden>返回房间</button>
+    </header>
+    <main id="page"><p role="status">正在读取本地案例…</p></main>
+    <template id="home"
+      ><section class="hero">
+        <div class="hero-art"></div>
+        <div class="hero-copy">
+          <h1>从扫描现场<br />到三维空间</h1>
+          <p>回看一个房间的生成过程，把重建的物品按真实尺寸放进场景，自由布置。</p>
+          <nav>
+            <a class="primary" href="#cases">模拟重建 <span>→</span></a
+            ><a class="secondary" href="#real">真实重建</a>
+          </nav>
+        </div>
+      </section></template
+    >
+    <template id="real"
+      ><article class="reading">
+        <h1>真实重建</h1>
+        <p>未来可在这里连接本地或远程房间重建服务与 ViewForge，用自己的扫描包和物品照片创建模型。</p>
+        <p>当前展示版提供预置案例，可直接体验回放、尺寸标定和空间编辑。</p>
+        <a class="primary" href="#cases">体验模拟重建 →</a>
+      </article></template
+    >
+    <template id="cases"
+      ><h1>选择重建案例</h1>
+      <div class="collections"></div
+    ></template>
+    <template id="room"
+      ><div class="room-detail">
+        <div class="picture"></div>
+        <article>
+          <small>房间重建</small>
+          <h1></h1>
+          <p class="description"></p>
+          <p class="source"></p>
+          <nav></nav>
+        </article>
+      </div>
+      <div class="photos"></div
+    ></template>
+    <template id="object"
+      ><div class="object-head">
+        <div>
+          <small>物品重建</small>
+          <h1></h1>
+        </div>
+        <p class="description"></p>
+      </div>
+      <div class="workbench">
+        <section class="stage">
+          <div class="display">
+            <div class="preview"></div>
+            <div class="media"></div>
+            <div class="diagram" aria-hidden="true">
+              <div class="orbit"><i></i></div>
+              <div class="form"></div>
+            </div>
+            <span class="caption"></span>
+          </div>
+          <div class="media-strip" aria-label="选择物品视角" hidden></div>
+          <div class="transport">
+            <button id="play" type="button">开始回放</button>
+            <button id="replay-formation" type="button" hidden>重播成形动画</button>
+            <label>速度
+              <select id="speed">
+                <option>1</option>
+                <option>2</option>
+                <option>4</option>
+              </select>
+              ×</label>
+            <button id="result" type="button">查看结果 →</button>
+          </div>
+        </section>
+        <aside>
+          <div class="steps" aria-label="重建阶段"></div>
+          <div class="step-detail" aria-live="polite">
+            <h2></h2>
+            <p></p>
+          </div>
+          <form id="calibration" hidden>
+            <label
+              >实测边
+              <select name="axis">
+                <option value="X">X · 宽</option>
+                <option value="Y">Y · 深</option>
+                <option value="Z">Z · 高</option>
+              </select></label
+            ><label
+              >长度（米）<input
+                name="meters"
+                type="number"
+                min="0.000001"
+                max="99.999999"
+                step="any"
+                required /></label
+            ><output></output
+            ><label id="choose-room"
+              >放入房间
+              <select name="room"></select></label
+            ><button class="primary">导入并摆放 →</button>
+          </form>
+          <p class="missing" role="status"></p>
+        </aside></div
+    ></template>
+    <script type="module" src="./showcase.mjs"></script>
+  </body>
+</html>

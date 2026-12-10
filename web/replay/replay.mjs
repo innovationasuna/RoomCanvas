@@ -112,6 +112,17 @@ async function start() {
     return fail(error.message);
   }
   document.title = `${data.name || '房间'} · 重建过程`;
+  if (data.showcaseRoom) {
+    const room = data.showcaseRoom;
+    document.querySelector('.brand').href = './showcase/';
+    const back = document.querySelector('.back');
+    back.href = './showcase/#room/' + encodeURIComponent(room);
+    back.textContent = '返回案例';
+    if (data.editable) {
+      $('showcase-editor').href = './editor/?' + new URLSearchParams({room, showcase: '1'});
+      $('showcase-editor').hidden = false;
+    }
+  }
   view = window.view = new RoomView($('view'), {files, scaffold: {points: `${api}/scaffold/points.bin`, layout: `${api}/scaffold/layout.json`, colors: `${api}/scaffold/colors.bin`}});
   setRate();
   rebuild(data.live);
