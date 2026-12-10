@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -235,7 +236,8 @@ def freeze(output, python):
     with tempfile.TemporaryDirectory(prefix='roomcanvas-freeze-') as scratch:
         temp = Path(scratch)
         subprocess.run([str(python), '-m', 'PyInstaller', '--onedir', '--noupx', '--console',
-                        '--name', NAME, '--distpath', str(temp/'dist'), '--workpath', str(temp/'work'),
+                        '--name', NAME, '--add-data', str(HERE/'gateway_frontend.py') + os.pathsep + '.',
+                        '--distpath', str(temp/'dist'), '--workpath', str(temp/'work'),
                         '--specpath', scratch, str(HERE/'launcher.py')], check=True)
         for path in (temp/'dist'/NAME).iterdir():
             shutil.move(str(path), output/path.name)
