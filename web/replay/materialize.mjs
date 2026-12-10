@@ -5,7 +5,7 @@ import * as THREE from 'three';
 const APPEAR = [0, 1.2];    // seconds: the points on the surface light up, in random order
 const WIRE = [0.9, 2.0];    // wireframe front, bottom to top
 const SOLID = [1.3, 2.6];   // textured surface front
-const DONE = SOLID[1];
+const ROOM_TIMING = {appear: APPEAR, wire: WIRE, solid: SOLID};
 const PER_M2 = 9000, MIN_POINTS = 2500, MAX_POINTS = 16000;
 
 const ease = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
@@ -82,7 +82,7 @@ function painter(o) {
 }
 
 // Area-weighted random points on the meshes' surfaces (world space) with the surface colour there.
-function surface(meshes) {
+export function sampleSurface(meshes, pointCount) {
   const parts = [], v = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3();
   let total = 0;
   for (const o of meshes) {
@@ -101,7 +101,7 @@ function surface(meshes) {
     }
     parts.push({world, cum, at, end: total, paint: painter(o)});
   }
-  const size = total > 0 ? Math.round(Math.min(Math.max(total * PER_M2, MIN_POINTS), MAX_POINTS)) : 0;
+  const size = total > 0 ? (pointCount ?? Math.round(Math.min(Math.max(total * PER_M2, MIN_POINTS), MAX_POINTS))) : 0;
   const out = new Float32Array(size * 3), colors = new Float32Array(size * 3);
   for (let k = 0; k < size; k++) {
     const r = Math.random() * total, p = parts.find((x) => x.end >= r) || parts.at(-1);
@@ -131,7 +131,7 @@ export class Materializer {
 
   // held: the object stays hidden until release(), e.g. while the camera moves in. delay: seconds it stays hidden
   // after that, so a group taking shape together forms one after another (its points are sampled only then).
-  start(node, {held = false, delay = 0, skipWindows = false} = {}) {
+  start(node, {held = false, delay = 0, skipWindows = false, cloudGeometry, previewGeometry, timing = ROOM_TIMING} = {}) {
     this.finish(node);
     node.updateWorldMatrix(true, true);
     const meshes = [];
@@ -175,15 +175,16 @@ export class Materializer {
       this.layers.set(o, layers);
       o.material = material;
       swaps.push(swap);
+      const shell = previewGeometry?.(o) ?? o.geometry;
       for (const m of wireMats) {
-        const w = new THREE.Mesh(o.geometry, m);
+        const w = new THREE.Mesh(shell, m);
         w.userData.mask = true;  // not part of the model (skipped by sampling and fades)
         w.renderOrder = 2;
         o.add(w);
         extras.push(w);
       }
     }
-    const e = {node, t: -delay, held, meshes, n: 0, cloud: null, kit, swaps, extras, lo, hi,
+    const e = {node, t: -delay, held, meshes, n: 0, cloud: null, cloudGeometry, timing, kit, swaps, extras, lo, hi,
       planes: {wireTop, wireAbove, solidTop, solidAbove}};
     this.active.set(node, e);
     this.place(e);
@@ -241,7 +242,7 @@ export class Materializer {
         continue;
       }
       if (!e.held && !frozen) e.t += dt;
-      if (e.t >= DONE) {this.finish(e.node); continue;}
+      if (e.t >= e.timing.solid[1]) {this.finish(e.node); continue;}
       this.place(e);
     }
   }
@@ -249,7 +250,7 @@ export class Materializer {
   // The points on the object's surface, in its own colour; some lighter so the cloud sparkles. Sampling order is
   // random, so drawing the first k points lights them up scattered over the whole shape.
   sample(e) {
-    const {points: target, colors} = surface(e.meshes);
+    const {points: target, colors} = sampleSurface(e.meshes);
     const n = target.length / 3;
     const col = new Float32Array(n * 3), tmp = new THREE.Color(), white = new THREE.Color(1, 1, 1);
     for (let k = 0; k < n; k++) {
@@ -260,17 +261,22 @@ export class Materializer {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(target, 3));
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    e.cloud = new THREE.Points(geo, e.kit.points);
+    return geo;
+  }
+
+  addCloud(e) {
+    const geometry = e.cloudGeometry ?? this.sample(e);
+    e.cloud = new THREE.Points(geometry, e.kit.points);
     e.cloud.frustumCulled = false;
     this.scene.add(e.cloud);
-    e.n = n;
+    e.n = geometry.attributes.position.count;
   }
 
   place(e) {
     const {t} = e;
-    if (!e.cloud && t >= 0) this.sample(e);
-    e.cloud?.geometry.setDrawRange(0, Math.round(e.n * span(t, APPEAR)));
-    const wire = e.lo + (e.hi - e.lo) * span(t, WIRE), solid = e.lo + (e.hi - e.lo) * span(t, SOLID);
+    if (!e.cloud && t >= 0) this.addCloud(e);
+    e.cloud?.geometry.setDrawRange(0, Math.round(e.n * span(t, e.timing.appear)));
+    const wire = e.lo + (e.hi - e.lo) * span(t, e.timing.wire), solid = e.lo + (e.hi - e.lo) * span(t, e.timing.solid);
     e.planes.wireTop.constant = wire; e.planes.wireAbove.constant = -wire;
     e.planes.solidTop.constant = solid; e.planes.solidAbove.constant = -solid;
     // The clones follow the originals, which the room view keeps fading (near walls, model swaps).
@@ -296,7 +302,7 @@ export class Materializer {
     }
     e.extras.forEach((w) => w.removeFromParent());
     e.cloud?.removeFromParent();
-    e.cloud?.geometry.dispose();
+    if (!e.cloudGeometry) e.cloud?.geometry.dispose();  // caller owns a reusable scan cloud
     this.spare.push(e.kit);
   }
 

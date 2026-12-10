@@ -22,6 +22,8 @@
 
 ## 功能
 
+Windows 用户也可以使用 [RoomCanvas Showcase](showcase/README.md)。在完整发布目录中双击启动器，即可在浏览器回看预置案例、标定物品并进入房间布置。
+
 <table>
 <tr><td width="50%" valign="top">
 

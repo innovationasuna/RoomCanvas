@@ -62,7 +62,7 @@ jobs:
           # capture parser, and its publish test copies the hand tracker model from gesture/.
           # Gesture's integration test imports the editor's receiving end.
           verdict room room-reconstruction web/scripts samples scripts .gitignore
-          verdict web web samples scripts gesture/public/vision \
+          verdict web web showcase samples scripts gesture/public/vision \
             room-reconstruction/src/litereality_agent/__init__.py \
             room-reconstruction/src/litereality_agent/capture.py
           verdict object object-reconstruction scripts
@@ -123,9 +123,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: for f in web/editor/*.js web/editor/*.mjs web/scripts/*.mjs web/replay/*.mjs web/*.mjs; do node --check "$f"; done
+      - run: for f in web/editor/*.js web/editor/*.mjs web/scripts/*.mjs web/replay/*.mjs web/showcase/*.mjs web/*.mjs; do node --check "$f"; done
       - run: node --test 'web/editor/tests/*.mjs' 'web/scripts/test_*.mjs' 'web/mobile/tests/*.mjs'
       - run: python3 -m unittest discover -s web/scripts -v
+      - run: python3 -m unittest discover -s showcase -v
       # The models are assets of the sample-rooms release, not files in git (samples/models.json);
       # the cache keeps their ~460 MB from being downloaded on every run.
       - uses: actions/cache@v4

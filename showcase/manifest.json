@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "rooms": [{
+    "id": "activity-classroom", "name": "Activity Classroom", "description": "沿着长桌走进这间手机扫描的活动教室，查看窗边软凳、书柜和逐本建成的藏书。",
+    "directory": "rooms/activity-classroom", "cover": "rooms/activity-classroom/thumbnail.jpg", "photos": [],
+    "job": "c84f2737519f4ea7a4860634c05b7499", "replay": "replays/classroom",
+    "sample": "activity-classroom"
+  }],
+  "objects": [{
+    "id": "qq-penguin", "name": "QQ 企鹅", "description": "从环绕拍摄的照片、前景蒙版到可放入房间的米制模型。",
+    "sourceRun": "20261122_QQ企鹅_web_171714_349893",
+    "model": "objects/qq-penguin/result.glb", "dimensions": "objects/qq-penguin/dimensions.json",
+    "collision": "objects/qq-penguin/collision.glb", "photos": [],
+    "stages": [
+      {"title": "多视角采集", "description": "这些照片来自本次重建的输入。切换视角可以比较正面和侧面的轮廓。", "view": "photos", "media": []},
+      {"title": "前景分割", "description": "本次处理保存了 BiRefNet 的透明前景。沿着轮廓观察保留下来的边缘。", "view": "masks", "media": []},
+      {"title": "估计相机与深度", "description": "这些图由本次 DA3 保存的深度值着色而成。亮色表示更近，暗色表示更远，各视角共用同一色阶。", "view": "depth", "media": []},
+      {"title": "生成物品模型", "description": "观察粒子向模型表面收拢。蓝色线框从底部往上扫过，线框下方逐渐显出最终模型的贴图。", "view": "mesh"},
+      {"title": "尺寸标定", "description": "选择量过的一条边，填写实际长度。三个方向将按同一比例缩放。", "view": "measure"}
+    ]
+  }]
+}
