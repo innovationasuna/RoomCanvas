@@ -15,6 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlencode, urlsplit
 import webbrowser
 from connections import Connections
+import room_history
 
 MIME = {'.mjs': 'text/javascript', '.js': 'text/javascript', '.wasm': 'application/wasm',
         '.glb': 'model/gltf-binary', '.json': 'application/json', '.task': 'application/octet-stream'}
@@ -49,6 +50,7 @@ class Catalog:
         if doc.get('version') != 1:
             raise ValueError('案例清单版本不兼容')
         self.files, self.answers = {}, {}
+        self.snapshots, self.history_inputs = {}, set()
         rooms, objects, room_list, runs = [], [], [], []
         for kind, entries in [('rooms', rooms), ('objects', objects)]:
             seen = set()
@@ -114,9 +116,24 @@ class Catalog:
         route = '/room-reconstruction/jobs/' + job + '/replay'
         if route in self.answers:
             raise ValueError('回放任务编号重复')
+        snapshots = {}
+        index = file_under(self.data, folder + '/' + room_history.INDEX)
+        if index.is_file():
+            pool = file_under(self.data, folder + '/' + room_history.POOL)
+            base = file_under(self.data, spec['directory'] + '/Room.glb')
+            try:
+                snapshots = room_history.load(base, index, pool)
+            except (OSError, ValueError):
+                pass  # An existing full-snapshot case can still serve its physical files.
+            else:
+                self.history_inputs.update((base, index, pool))
         for rel in answer.get('models', {}).values():
+            key = route + '/files/' + relative(rel)
+            if rel in snapshots:
+                self.snapshots[key] = snapshots[rel]
+                continue
             mapped = spec.get('modelFiles', {}).get(rel, folder + '/files/' + relative(rel))
-            if not self.map(route + '/files/' + relative(rel), mapped):
+            if not self.map(key, mapped):
                 return None
         for name in ('points.bin', 'layout.json', 'colors.bin'):
             found = self.map(route + '/scaffold/' + name, folder + '/scaffold/' + name)
@@ -234,9 +251,10 @@ class Handler(BaseHTTPRequestHandler):
                     target = file_under(catalog.root / 'web', name)
                 except ValueError:
                     pass
-        if not target or not target.is_file():
+        snapshot = catalog.snapshots.get(path)
+        if snapshot is None and (not target or not target.is_file()):
             return self.send_error(404, 'Resource unavailable')
-        size = target.stat().st_size
+        size = snapshot.size if snapshot else target.stat().st_size
         start, end, status = 0, size - 1, 200
         if header := self.headers.get('Range'):
             match = re.fullmatch(r'bytes=(\d*)-(\d*)', header)
@@ -248,18 +266,23 @@ class Handler(BaseHTTPRequestHandler):
             if start > end:
                 return self.send_error(416)
             status = 206
-        with target.open('rb') as source:
-            length = end - start + 1
-            self.headers_for(MIME.get(target.suffix) or mimetypes.guess_type(target.name)[0] or 'application/octet-stream',
-                             length, status, f'bytes {start}-{end}/{size}' if status == 206 else None)
-            if self.command == 'GET':
-                source.seek(start)
-                try:
-                    while length and (block := source.read(min(length, 256 * 1024))):
+        length = end - start + 1
+        mime = MIME['.glb'] if snapshot else MIME.get(target.suffix) or mimetypes.guess_type(target.name)[0]
+        self.headers_for(mime or 'application/octet-stream', length, status,
+                         f'bytes {start}-{end}/{size}' if status == 206 else None)
+        if self.command == 'GET':
+            try:
+                if snapshot:
+                    for block in snapshot.chunks(start, length):
                         self.wfile.write(block)
-                        length -= len(block)
-                except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
-                    pass
+                else:
+                    with target.open('rb') as source:
+                        source.seek(start)
+                        while length and (block := source.read(min(length, 256 * 1024))):
+                            self.wfile.write(block)
+                            length -= len(block)
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                pass
 
     def headers_for(self, mime, length, status=200, byte_range=None):
         self.send_response(status)

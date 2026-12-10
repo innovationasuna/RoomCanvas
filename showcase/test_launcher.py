@@ -2,17 +2,33 @@ import hashlib
 import http.client
 import json
 from pathlib import Path
+import struct
 import tempfile
 import threading
 import unittest
 
 from launcher import Catalog, Handler, Server, existing, file_under, ports, remember_port
 from connections import Connections
+from build import from_prepared, pack_replay
+import room_history
 
 
 def save(path, value):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(value), encoding='utf8')
+
+
+def glb(last_view):
+    payload = b'same' + last_view
+    views = [dict(buffer=0, byteOffset=0, byteLength=4),
+             dict(buffer=0, byteOffset=4, byteLength=len(last_view))]
+    doc = json.dumps(dict(asset=dict(version='2.0'), buffers=[dict(byteLength=len(payload))],
+                          bufferViews=views)).encode()
+    doc += b' ' * (-len(doc) % 4)
+    payload += bytes(-len(payload) % 4)
+    size = 20 + len(doc) + 8 + len(payload)
+    return (struct.pack('<4sIII4s', b'glTF', 2, size, len(doc), b'JSON') + doc +
+            struct.pack('<I4s', len(payload), b'BIN\0') + payload)
 
 
 class ShowcaseTests(unittest.TestCase):
@@ -88,6 +104,57 @@ class ShowcaseTests(unittest.TestCase):
             self.assertEqual(int(headers['Content-Length']), len(body))
         self.assertEqual(self.request(base+'/files/final.glb', headers={'Range':'bytes=99-'})[0],416)
         self.assertEqual(self.request(base+'/files/final.glb', method='HEAD')[2], b'')
+
+    def add_history_stage(self):
+        (self.data/'studio/Room.glb').write_bytes(glb(b'new'))
+        path = self.data/'record/models/stage.glb'
+        path.parent.mkdir()
+        original = glb(b'old')
+        path.write_bytes(original)
+        self.room['modelFiles']['scenes/stage.glb'] = 'record/models/stage.glb'
+        self.doc['models']['early'] = 'scenes/stage.glb'
+        save(self.data/'manifest.json', self.manifest)
+        save(self.data/'record/answer.json', self.doc)
+        route = '/room-reconstruction/jobs/' + self.job + '/replay/files/scenes/stage.glb'
+        return path, original, route
+
+    def test_lossless_history_http_and_prepared_copy(self):
+        path, original, route = self.add_history_stage()
+        self.assertEqual(Catalog(self.root).files[route].read_bytes(), original)
+        pack_replay(self.data, self.room)
+        self.assertFalse(path.exists())
+        dest = self.root/'copy/data'
+        from_prepared(self.data, dest)
+        self.root = dest.parent
+        self.serve()
+        self.assertEqual(self.request(route)[2], original)
+        status, headers, body = self.request(route, method='HEAD')
+        self.assertEqual((status, int(headers['Content-Length']), body), (200, len(original), b''))
+        for start, stop in [(0, 5), (len(original)-6, len(original)-2), (len(original)-1, len(original)-1)]:
+            with self.subTest(start=start):
+                status, headers, body = self.request(route, headers={'Range': f'bytes={start}-{stop}'})
+                self.assertEqual(status, 206)
+                self.assertEqual(headers['Content-Range'], f'bytes {start}-{stop}/{len(original)}')
+                self.assertEqual(body, original[start:stop+1])
+        self.assertEqual(self.request(route, headers={'Range':'bytes=-4'})[2], original[-4:])
+        self.assertEqual(self.request(route, headers={'Range':f'bytes={len(original)}-'})[0], 416)
+
+    def test_damaged_history_only_disables_replay_and_can_use_legacy_stage(self):
+        path, original, route = self.add_history_stage()
+        pack_replay(self.data, self.room)
+        pool = self.data/'record'/room_history.POOL
+        raw = pool.read_bytes()
+        pool.write_bytes(bytes([raw[0] ^ 1]) + raw[1:])
+        cat = Catalog(self.root)
+        room = cat.answers['/showcase/catalog']['rooms'][0]
+        self.assertTrue(room['editable'])
+        self.assertIsNone(room['replay'])
+        self.assertNotIn(route, cat.snapshots)
+        path.write_bytes(original)
+        self.serve()
+        self.assertEqual(self.request(route)[2], original)
+        room = json.loads(self.request('/showcase/catalog')[2])['rooms'][0]
+        self.assertEqual(room['replay']['job'], self.job)
 
     def test_connection_management_only_accepts_same_origin_json(self):
         self.serve()

@@ -11,6 +11,7 @@ import tempfile
 from urllib.parse import urlencode
 
 from launcher import Catalog, file_under, read, relative
+import room_history
 from scan import foreground_scan
 
 HERE = Path(__file__).resolve().parent
@@ -169,7 +170,29 @@ def install_replay(source, data, room, published_digest):
         room.setdefault('modelFiles', {})[name] = models[digest]
 
 
-def from_export(source, data):
+def pack_replay(data, room):
+    """Replace only the intermediate GLBs created by install_replay in this staging tree."""
+    base = file_under(data, room['directory'] + '/Room.glb')
+    folder = file_under(data, room['replay'])
+    stages = {name: file_under(data, path) for name, path in room['modelFiles'].items()}
+    stages = {name: path for name, path in stages.items() if path != base}
+    if not stages:
+        return
+    index, pool = folder/room_history.INDEX, folder/room_history.POOL
+    room_history.pack(base, stages, index, pool)
+    for name, snapshot in room_history.load(base, index, pool).items():
+        result = hashlib.sha256()
+        for chunk in snapshot.chunks(0, snapshot.size):
+            result.update(chunk)
+        if result.hexdigest() != sha256(stages[name]):
+            raise ValueError(f'还原后的模型与原始快照不一致：{name}')
+    for path in set(stages.values()):
+        if path.parent != folder/'models':
+            raise ValueError('只能转换构建目录内的阶段模型')
+        path.unlink()
+
+
+def from_export(source, data, *, full_replay_models=False):
     doc = read(HERE/'manifest.json')
     room, = doc['rooms']
     obj, = doc['objects']
@@ -192,6 +215,8 @@ def from_export(source, data):
             copy(sample/name, directory/name)
     if source.exists():
         install_replay(source, data, room, release['sha256'])
+        if room.get('replayStorage') == 'lossless' and not full_replay_models:
+            pack_replay(data, room)
         room['photos'] = photos(sorted((source/'photos').glob('*.jpg')), data, room['directory'] + '/photos')
         obj_src = source/'object'
         for key, filename in [('model', 'result.glb'), ('collision', 'collision.glb')]:
@@ -219,7 +244,7 @@ def from_prepared(source, dest):
     source = source.resolve()
     catalog = Catalog(source.parent, data=source)
     # Copy only manifest-declared resources, including each cached revision used by the player.
-    resources = set(catalog.files.values()) | {source/'manifest.json'}
+    resources = set(catalog.files.values()) | catalog.history_inputs | {source/'manifest.json'}
     doc = read(source/'manifest.json')
     for room in doc['rooms']:
         resources.add(file_under(source, room['replay'] + '/answer.json'))
@@ -228,7 +253,8 @@ def from_prepared(source, dest):
     for path in resources:
         if path.is_file():
             copy(path, dest/path.relative_to(source))
-    if set(Catalog(dest.parent, data=dest).files) != set(catalog.files):
+    copied = Catalog(dest.parent, data=dest)
+    if copied.files.keys() != catalog.files.keys() or copied.snapshots.keys() != catalog.snapshots.keys():
         raise ValueError('复制后声明的资源不齐全，请将源包中使用的符号链接转换为实际文件')
 
 
@@ -260,7 +286,10 @@ def main():
     parser.add_argument('--output', type=Path, default=ROOT/'dist'/NAME, help='新的发布目录')
     parser.add_argument('--pyinstaller-python', type=Path, default=Path(sys.executable))
     parser.add_argument('--assets-only', action='store_true', help='准备资源供开发验证，跳过冻结启动器')
+    parser.add_argument('--full-replay-models', action='store_true', help='从原始导出构建时保留全部独立 GLB 快照')
     args = parser.parse_args()
+    if args.data and args.full_replay_models:
+        parser.error('--data 保留已有案例格式；请用 --input 和 --full-replay-models 从原始导出构建')
     output = args.output.resolve()
     if output.exists():
         parser.error(f'发布目录已存在，请选新的 --output：{output}')
@@ -271,7 +300,7 @@ def main():
         if args.data:
             from_prepared(args.data, stage/'data')
         else:
-            from_export(args.input, stage/'data')
+            from_export(args.input, stage/'data', full_replay_models=args.full_replay_models)
         web_assets(stage/'web')
         catalog = Catalog(stage)
         summary = catalog.answers['/showcase/catalog']
