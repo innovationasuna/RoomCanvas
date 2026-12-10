@@ -3,7 +3,7 @@ package com.hausen3d.arviewer.rendering
 /**
  * 当前产品画质：
  * - 不使用日光（太阳）与实时阴影；
- * - 保留顶灯/窗灯、SSAO、IBL；
+ * - 保留顶灯/窗灯、反射补光、SSAO、IBL；
  * - 只保留 SSAO、内部分辨率与 AR 三个诊断项。
  */
 data class RoomRenderQuality(
