@@ -8,11 +8,13 @@ import os
 from pathlib import Path
 import re
 import socket
+import sqlite3
 import sys
 import tempfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlencode, urlsplit
 import webbrowser
+from connections import Connections
 
 MIME = {'.mjs': 'text/javascript', '.js': 'text/javascript', '.wasm': 'application/wasm',
         '.glb': 'model/gltf-binary', '.json': 'application/json', '.task': 'application/octet-stream'}
@@ -164,6 +166,34 @@ def installation(root):
 
 
 class Handler(BaseHTTPRequestHandler):
+    def real_json(self, value, status=200, head=False):
+        payload = json.dumps(value, ensure_ascii=False).encode()
+        self.headers_for('application/json; charset=utf-8', len(payload), status)
+        if not head:
+            self.wfile.write(payload)
+
+    def do_POST(self):
+        origin = f'127.0.0.1:{self.server.server_port}'
+        if self.headers.get_all('Host') != [origin] or self.headers.get_all('Origin') != ['http://' + origin]:
+            return self.send_error(403)
+        actions = {f'/showcase/real/{action}': action
+                   for action in ('connect', 'inspect', 'save', 'delete', 'disconnect')}
+        if self.path not in actions:
+            return self.send_error(404)
+        if self.headers.get_content_type() != 'application/json':
+            return self.send_error(415)
+        lengths = self.headers.get_all('Content-Length') or []
+        if len(lengths) != 1 or not re.fullmatch(r'[0-9]{1,5}', lengths[0]) or int(lengths[0]) > 8192:
+            return self.send_error(413)
+        try:
+            params = json.loads(self.rfile.read(int(lengths[0])))
+            result = self.server.connections.action(actions[self.path], params)
+        except (ValueError, RecursionError) as exc:
+            return self.real_json({'error': str(exc)}, 400)
+        except (OSError, sqlite3.Error):
+            return self.real_json({'error': '连接操作未完成，请检查 SSH 工具及本机用户目录的读写权限。'}, 503)
+        self.real_json(result)
+
     def do_HEAD(self):
         self.do_GET()
 
@@ -173,6 +203,13 @@ class Handler(BaseHTTPRequestHandler):
         url = urlsplit(self.path)
         path = unquote(url.path)
         catalog = self.server.catalog
+        if path == '/showcase/real/status':
+            try:
+                state = self.server.connections.status()
+            except (OSError, sqlite3.Error, ValueError):
+                return self.real_json({'error': '无法读取连接状态，请检查用户目录及连接配置。'},
+                                      503, head=self.command == 'HEAD')
+            return self.real_json(state, head=self.command == 'HEAD')
         if path in ('/', '/web/', '/web/index.html', '/web/showcase', '/web/editor'):
             self.send_response(302)
             self.send_header('Location', '/web/editor/' if path == '/web/editor' else '/web/showcase/')
@@ -321,6 +358,7 @@ def main():
                 return
             continue
         server.catalog = catalog
+        server.connections = Connections(record.with_suffix('.connections.sqlite3'))
         with server:
             if args.port:
                 remember_port(record, server.server_port)
@@ -332,6 +370,8 @@ def main():
                 server.serve_forever()
             except KeyboardInterrupt:
                 pass
+            finally:
+                server.connections.close()
         return
     raise RuntimeError('可用端口不足，请用 --port 指定其他起始端口。')
 

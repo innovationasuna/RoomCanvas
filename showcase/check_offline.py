@@ -120,7 +120,7 @@ def verify(browser, url, shots, *, editor_only=False, gestures=False, standalone
         capture('welcome')
         page.get_by_role('link', name='真实重建').click()
         page.get_by_role('heading', name='真实重建').wait_for()
-        page.locator('main .primary').click()
+        page.get_by_role('link', name='体验模拟重建').click()
         if standalone:
             page.locator('a[href^="#object/"]').first.click()
             check_object_playback(page, capture)

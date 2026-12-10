@@ -1,4 +1,5 @@
 import {mountObject} from './object.mjs';
+import {mountReal} from './real.mjs';
 
 const $ = selector => document.querySelector(selector);
 const page = $('#page');
@@ -113,8 +114,10 @@ function render() {
     const entry = entries.find(item => encodeURIComponent(item.id) === id);
     if (entry) (route === 'room' ? showRoom : showObject)(entry);
     else page.replaceChildren(element('h1', '没有找到这个案例'), link('返回案例列表', '#cases', 'secondary'));
-  } else if (route === 'real') template('real');
-  else {
+  } else if (route === 'real') {
+    template('real');
+    dispose = mountReal(page);
+  } else {
     template('home');
     const cover = catalog.rooms.find(room => room.cover)?.cover;
     if (cover) $('.hero-art').style.backgroundImage = 'url(' + JSON.stringify(cover) + ')';

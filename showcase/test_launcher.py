@@ -7,6 +7,7 @@ import threading
 import unittest
 
 from launcher import Catalog, Handler, Server, existing, file_under, ports, remember_port
+from connections import Connections
 
 
 def save(path, value):
@@ -44,6 +45,7 @@ class ShowcaseTests(unittest.TestCase):
     def serve(self):
         server = Server(('127.0.0.1', 0), Handler)
         server.catalog = Catalog(self.root)
+        server.connections = Connections(self.root/'user'/'profiles.sqlite3')
         thread = threading.Thread(target=server.serve_forever, kwargs={'poll_interval':.01})
         thread.start()
         self.addCleanup(server.server_close)
@@ -86,6 +88,23 @@ class ShowcaseTests(unittest.TestCase):
             self.assertEqual(int(headers['Content-Length']), len(body))
         self.assertEqual(self.request(base+'/files/final.glb', headers={'Range':'bytes=99-'})[0],416)
         self.assertEqual(self.request(base+'/files/final.glb', method='HEAD')[2], b'')
+
+    def test_connection_management_only_accepts_same_origin_json(self):
+        self.serve()
+        url = '/showcase/real/save'
+        body = json.dumps({'profile': {'mode':'local', 'port':7880, 'name':'test'}})
+        origin = f'http://127.0.0.1:{self.port}'
+        for headers, status in [
+            ({'Content-Type':'application/json'}, 403),
+            ({'Content-Type':'application/json','Origin':'https://example.org'}, 403),
+            ({'Content-Type':'text/plain','Origin':origin}, 415),
+            ({'Content-Type':'application/json','Origin':origin}, 200),
+        ]:
+            self.assertEqual(self.request(url, method='POST', headers=headers, body=body)[0], status)
+        state = json.loads(self.request('/showcase/real/status')[2])
+        self.assertEqual([p['name'] for p in state['profiles']], ['test'])
+        self.assertIsNone(state['active'])
+        self.assertEqual(self.request('/showcase/real/connect')[0], 404)
 
     def test_independent_missing_and_restored_cases(self):
         catalog = Catalog(self.root)

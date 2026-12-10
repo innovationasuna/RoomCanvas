@@ -34,14 +34,72 @@
         </div>
       </section></template
     >
-    <template id="real"
-      ><article class="reading">
-        <h1>真实重建</h1>
-        <p>未来可在这里连接本地或远程房间重建服务与 ViewForge，用自己的扫描包和物品照片创建模型。</p>
-        <p>当前展示版提供预置案例，可直接体验回放、尺寸标定和空间编辑。</p>
-        <a class="primary" href="#cases">体验模拟重建 →</a>
-      </article></template
-    >
+    <template id="real">
+      <article class="real-workspace">
+        <div class="real-title">
+          <div>
+            <h1>真实重建</h1>
+            <p>连接 RoomCanvas 服务，用自己的扫描和照片创建模型。</p>
+          </div>
+          <a href="#cases">体验模拟重建</a>
+        </div>
+        <div class="real-grid">
+          <aside class="real-sidebar" aria-label="连接管理">
+            <section>
+              <h2>连接方式</h2>
+              <div class="real-paths" role="group" aria-label="使用路径">
+                <button type="button" data-path="quick" aria-pressed="true" aria-controls="real-form">快速连接已有服务</button>
+                <button type="button" data-path="setup" aria-pressed="false" aria-controls="real-form">首次部署</button>
+              </div>
+            </section>
+            <section>
+              <label for="real-history">已保存的连接</label>
+              <select id="real-history"><option value="">新建连接</option></select>
+              <button type="button" id="real-delete" class="real-link" hidden>删除此配置</button>
+            </section>
+            <section>
+              <h2>当前连接</h2>
+              <p id="real-active" role="status">正在读取…</p>
+              <div class="real-actions">
+                <button type="button" id="real-refresh" class="real-link">刷新状态</button>
+                <button type="button" id="real-disconnect" class="real-link" hidden>断开连接</button>
+              </div>
+            </section>
+          </aside>
+          <div class="real-panel">
+            <h2 id="real-heading">快速连接已有服务</h2>
+            <p id="real-intro">校验网页、房间重建和物品重建服务，成功后进入真实重建页面。</p>
+            <form id="real-form">
+              <fieldset disabled>
+                <div class="real-fields">
+                  <label>配置名称<input name="name" required maxlength="80" autocomplete="off" placeholder="例如，实验室服务器"></label>
+                  <label>服务位置<select name="mode">
+                    <option value="gateway">服务器上的重建网关（SSH）</option>
+                    <option value="ssh">服务器上已有的网页（SSH）</option>
+                    <option value="local">本机已有的网页</option>
+                  </select></label>
+                  <label data-ssh>SSH 主机<input name="host" required autocapitalize="none" spellcheck="false" placeholder="主机别名或 user@hostname"></label>
+                  <label data-ssh>服务器项目目录<input name="project" required spellcheck="false" placeholder="/path/to/RoomCanvas"></label>
+                  <label><span id="real-port-label">网关端口</span><input name="port" type="number" required min="1" max="65535" value="7870" aria-describedby="real-endpoint"></label>
+                </div>
+                <p id="real-endpoint"></p>
+                <div class="real-actions">
+                  <button type="submit" id="real-submit" class="primary">验证并进入</button>
+                  <button type="button" id="real-save">保存配置</button>
+                </div>
+              </fieldset>
+            </form>
+            <p id="real-message" role="status" aria-live="polite" aria-atomic="true"></p>
+            <section id="real-checks" aria-labelledby="real-check-title" hidden>
+              <h3 id="real-check-title">部署检查结果</h3>
+              <p id="real-summary"></p>
+              <div id="real-steps"></div>
+              <button type="button" id="real-enter">验证并进入真实重建</button>
+            </section>
+          </div>
+        </div>
+      </article>
+    </template>
     <template id="cases"
       ><h1>选择重建案例</h1>
       <div class="collections"></div
