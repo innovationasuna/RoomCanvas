@@ -10,7 +10,7 @@
 - 布置和漫游沿用原有编辑器。导入后可移动、旋转并确认放置，摄像头手势需要浏览器的摄像头许可。布局保存于浏览器对该本机网址的存储，可用编辑器中的布局 JSON 导入与导出功能保存其支持的布局字段。
 - 关闭启动窗口或按 Ctrl+C 停止服务。启动器默认在 7920 至 7951 中选取端口，优先复用该发布目录上次使用的端口。同一目录的已运行实例会重新打开浏览器。手动指定端口可运行 `RoomCanvas-Showcase.exe --port 8050`。端口变化会改变浏览器存储所在的源。
 
-**RC3 完整包**（文件名含 `full-win-x64`）包含程序、Activity Classroom 教室和 QQ 企鹅。只需下载并解压这一份，就能从扫描回放一直体验到把企鹅放进教室。按需安装时，解压同版本的 `program-win-x64` 程序包，再将选中的案例 ZIP 解压到 EXE 所在目录，合并 `data/`，重新启动。
+**Windows x64 完整包**包含程序、Activity Classroom 教室与 QQ 企鹅。只需下载并解压这一份，就能从扫描回放一直体验到把企鹅放进教室。需要校验下载时，运行 `Get-FileHash .\RoomCanvas-Showcase-win-x64.zip -Algorithm SHA256`，与 Release 页面上的 SHA-256 比对。[下载完整 ZIP](https://github.com/innovationasuna/RoomCanvas/releases/latest/download/RoomCanvas-Showcase-win-x64.zip) · [查看最新 Release](https://github.com/innovationasuna/RoomCanvas/releases/latest)
 
 教室回放沿用原来的时间轴、照片、点云和模型。RC3 将 11 个中间 GLB 与最终房间相同的数据复用，另存差异块。播放或拖动时间轴时，启动器按请求还原该阶段的原始 GLB 字节。浏览器首次解析大模型和准备图形资源仍需时间。
 
@@ -18,7 +18,7 @@
 
 ## 首次部署与快速连接
 
-本分支在欢迎页提供「真实重建」。已发布的 v0.1.0 轻量包使用原来的说明页。新版可继续搭配同一版本的离线案例，模拟入口不会连接服务器。
+欢迎页的「真实重建」提供首次部署和快速连接两个入口。模拟重建使用包内案例，可离线运行。
 
 | 当前环境 | 在「快速连接已有服务」中选择 |
 | --- | --- |
@@ -52,9 +52,7 @@ SSH 模式使用系统 OpenSSH 和当前用户的 SSH Config。先用终端 `ssh
 
 ### 本地分发包与案例来源
 
-本轮 Windows x64 分发文件名为 `RoomCanvas-Showcase-win-x64.zip`。请解压完整目录后再启动 EXE。旁边的 `.sha256` 文件可与 PowerShell 命令 `Get-FileHash .\RoomCanvas-Showcase-win-x64.zip -Algorithm SHA256` 的结果比较。
-
-首次归档时已在本机另一个含中文和空格的目录解压，533 个文件与原目录的 SHA-256 全部一致。解压出的 EXE 也通过了独立企鹅入口、尺寸标定和新房间放置验收。当前版本的校验值见 ZIP 旁的同名 `.sha256` 文件。
+首次归档时已在本机另一个含中文和空格的目录解压，533 个文件与当时构建目录的 SHA-256 全部一致。解压出的 EXE 也通过了独立企鹅入口、尺寸标定和新房间放置验收。
 
 | 内容 | 可核对的来源 | 当前记录的使用范围 |
 | --- | --- | --- |
@@ -78,6 +76,13 @@ py -3.11 -m venv runs/showcase-build
 ```
 
 默认输出为 `dist/RoomCanvas-Showcase/`。已有输出目录会受到保护，再次构建可以用 `--output dist/RoomCanvas-Showcase-next`。如图像处理和冻结工具分别位于两个 Python 环境，使用持有 NumPy 和 Pillow 的解释器运行脚本，再指定 `--pyinstaller-python <含 PyInstaller 的 python.exe>`。其余桌面系统可原生运行同一构建脚本，其发布物需要在相应系统上另作浏览器和打包验证。
+
+发布 Windows 完整包时，先确认构建摘要中房间回放、编辑、企鹅模型和标定均可用。在此次构建的输出目录中运行下面的命令，将同一个 ZIP 上传到 Release，并把 SHA-256 写入发布说明。后续版本沿用附件名，仓库首页的下载链接会跟随 GitHub Latest。
+
+```powershell
+python -m zipfile -c ../RoomCanvas-Showcase-win-x64.zip RoomCanvas-Showcase.exe _internal web data licenses LICENSE README.md
+Get-FileHash ../RoomCanvas-Showcase-win-x64.zip -Algorithm SHA256
+```
 
 只验证前端和资源时，可先构建开发用目录，再运行标准库启动器。
 
