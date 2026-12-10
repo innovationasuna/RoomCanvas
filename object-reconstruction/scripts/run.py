@@ -19,6 +19,23 @@ from roomcanvas_gpu import object_lease
 from asset_state import publish_asset
 
 
+class SetupError(RuntimeError):
+    """A preflight failure with a message suitable for the editor."""
+
+
+def require_resources(root, cfg):
+    model = cfg['da3']['model']
+    for label, relative in (
+        ('DA3 深度模型', Path('weights') / model / 'config.json'),
+        ('DA3 深度模型', Path('weights') / model / 'model.safetensors'),
+        ('SAM 3D 模型', Path('weights/sam3d/pipeline.yaml')),
+        ('DINOv2 源码', Path('third_party/dinov2/hubconf.py')),
+    ):
+        if not (root / relative).is_file():
+            raise SetupError(f'缺少{label}所需的 {relative.as_posix()}。请在服务器项目根目录运行 '
+                             'bash scripts/setup_server.sh objects，确认资源就绪后重试。')
+
+
 def write_json(path, value):
     temporary = path.with_suffix(path.suffix + '.tmp')
     temporary.write_text(json.dumps(value, ensure_ascii=False, indent=2) + '\n')
@@ -107,8 +124,12 @@ def check_gpu(min_free_gib, visible=None):
     output = subprocess.check_output(['nvidia-smi', f'--id={visible}',
         '--query-gpu=uuid,memory.free', '--format=csv,noheader,nounits'], text=True)
     rows = list(csv.reader(output.splitlines()))
-    if len(rows) != 1 or float(rows[0][1]) < float(min_free_gib)*1024:
-        raise RuntimeError('Insufficient free GPU memory; other jobs will not be stopped')
+    if len(rows) != 1:
+        raise SetupError('无法读取所选 GPU 的可用显存，请检查服务器 GPU 配置后重试。')
+    free = float(rows[0][1]) / 1024
+    if free < float(min_free_gib):
+        raise SetupError(f'所选 GPU 可用显存为 {free:.1f} GiB，当前配置要求至少 {min_free_gib} GiB。'
+                         '请等待其他任务结束，或换用显存足够的 GPU 后重试。')
     return rows[0][0].strip()
 
 
@@ -228,10 +249,7 @@ def main():
     name, attempt = component(args.object), component(args.attempt)
     cfg = yaml.safe_load(args.config.read_text())
     inputs = input_manifest(root, name, args.images)
-    for path in (root/'weights'/cfg['da3']['model'], root/'weights/sam3d/pipeline.yaml',
-                 root/'third_party/dinov2/hubconf.py'):
-        if not path.exists():
-            raise FileNotFoundError(path)
+    require_resources(root, cfg)
     if args.check:
         gpu = check_gpu(cfg['runtime']['min_free_gib'])
         print(json.dumps(dict(status='preflight_passed', images=len(inputs['images']), gpu=gpu)))
@@ -270,4 +288,10 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    try:
+        main()
+    except SetupError as exc:
+        # Preflight can fail before result.json exists. The worker reads this record
+        # from stdout; stderr remains available for operator diagnostics.
+        print(json.dumps(dict(status='failed', error=str(exc))))
+        sys.exit(str(exc))

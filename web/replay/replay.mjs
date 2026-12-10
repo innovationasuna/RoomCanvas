@@ -410,15 +410,32 @@ function render(t, p, animate = p.playing) {
     const fill = $('track').querySelector(`.seg[data-s="${s.id}"] .fill`);
     if (fill) fill.style.width = `${Math.min(f, 1) * 100}%`;
   });
-  const result = done ? outcome(tl.events) : null;
-  const key = `${si}-${done}-${data.status}`;
-  if (key !== lastKey) {
+  const scene = sceneAt(tl, t);
+  view.apply(scene, {quiet: !animate, modelUrl: (k) => data.models[k] && files(data.models[k]), addedAll});
+  // The clock stops at the last record even if its GLB is still downloading or fading in.
+  // A seek replaces this observer; a late model cannot finish a different part of the replay.
+  const updatePlan = () => {
+    const modelStatus = done ? view.modelStatus() : 'none';
+    const pending = done && (modelStatus === 'loading' || modelStatus === 'error');
+    view.afterFrame = pending ? updatePlan : null;
+    const key = `${si}-${done}-${modelStatus}-${data.status}`;
+    if (key === lastKey) return;
     lastKey = key;
+    const result = done && !pending ? outcome(tl.events) : null;
     $('track').querySelectorAll('.lab').forEach((el) => el.classList.toggle('now', !done && el.dataset.s === st?.id));
     hideCovered();
     [...$('dots').children].forEach((el, k) => {
-      el.className = done ? (result && !result.passed && k === si ? 'fail' : k <= si ? 'done' : '') : k < si ? 'done' : k === si ? 'now' : '';
+      el.className = done && !pending ? (result && !result.passed && k === si ? 'fail' : k <= si ? 'done' : '') : k < si ? 'done' : k === si ? 'now' : '';
     });
+    if (pending) {
+      const error = modelStatus === 'error';
+      $('planN').textContent = '回放已到末尾';
+      $('planName').textContent = error ? '最终房间模型加载失败' : '正在加载最终房间模型';
+      $('planName').classList.toggle('fail', error);
+      $('planDesc').textContent = error ? '请检查案例模型文件或服务连接，刷新页面后重试。' : '模型显示后，这里会自动更新回放结果。';
+      $('result').textContent = '';
+      return;
+    }
     // A job that stopped after an acceptance review ends with that verdict, not as a crash.
     const failed = data.status === 'failed' && done && !result;
     $('planN').textContent = data.live ? `进行中 · 第 ${si + 1} 步 / 共 ${data.stages.length} 步` : done ? '重建结束' : `第 ${si + 1} 步 / 共 ${data.stages.length} 步`;
@@ -426,9 +443,8 @@ function render(t, p, animate = p.playing) {
     $('planName').classList.toggle('fail', !!(result && !result.passed));
     $('planDesc').textContent = failed ? '这次停在了中途，在任务列表里点“重试”，会接着已做好的部分继续。' : result ? result.text : st?.desc || '';
     $('result').innerHTML = result ? `<span class="tag ${result.passed ? 'ok' : 'warn'}">${result.repaired ? '修改流程结束' : result.passed ? '检查通过' : '没通过检查'}</span>` : '';
-  }
-  const scene = sceneAt(tl, t);
-  view.apply(scene, {quiet: !animate, modelUrl: (k) => data.models[k] && files(data.models[k]), addedAll});
+  };
+  updatePlan();
   // Turn to the parts the agent just added (while playing forward).
   const newly = scene.added && lastAdded ? [...scene.added].filter((n) => !lastAdded.has(n) && !/^Ceiling/i.test(n)) : [];
   lastAdded = scene.added;

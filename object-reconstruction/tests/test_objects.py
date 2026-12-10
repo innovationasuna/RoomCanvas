@@ -122,6 +122,19 @@ class ObjectsTests(unittest.TestCase):
         self.assertEqual(self.create(name='我的椅子').status_code, 400)
         self.assertEqual(list((self.root/'cache/uploads').glob('*')), [])
 
+    def test_missing_weights_reach_job_poll_before_a_run_exists(self):
+        images = self.create(photos=1).json()['images']
+        masks = self.wait(self.client.post('/viewforge/objects/masks', json=dict(object='chair', images=images)).json()['id'])
+        self.spawn.stop()  # Use the actual runner subprocess for the reconstruction preflight.
+        with patch.dict(os.environ, VIEWFORGE_ROOT=str(self.root)):
+            reply = self.client.post('/viewforge/objects/reconstruct', json=dict(object='chair', images=images, masks=masks['id']))
+            failed = self.wait(reply.json()['id'])
+        self.assertEqual(failed['status'], 'failed')
+        self.assertIn('DA3', failed['error'])
+        self.assertIn('scripts/setup_server.sh objects', failed['error'])
+        self.assertNotIn(str(self.root), failed['error'])
+        self.assertNotIn('run', failed)
+
     def test_truncated_jpeg_can_retry_and_mixed_batch_keeps_only_valid_photos(self):
         truncated = photo()[:-7]  # Has a JPEG header but fails when Pillow loads its pixels.
         rejected = [('photos', ('broken.jpg', truncated, 'image/jpeg'))]
