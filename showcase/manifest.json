@@ -4,7 +4,7 @@
     "id": "activity-classroom", "name": "Activity Classroom", "description": "沿着长桌走进这间手机扫描的活动教室，查看窗边软凳、书柜和逐本建成的藏书。",
     "directory": "rooms/activity-classroom", "cover": "rooms/activity-classroom/thumbnail.jpg", "photos": [],
     "job": "c84f2737519f4ea7a4860634c05b7499", "replay": "replays/classroom",
-    "sample": "activity-classroom"
+    "sample": "activity-classroom", "replayStorage": "lossless"
   }],
   "objects": [{
     "id": "qq-penguin", "name": "QQ 企鹅", "description": "从环绕拍摄的照片、前景蒙版到可放入房间的米制模型。",
