@@ -468,13 +468,7 @@ export class RoomView {
       }
     }
     const entry = this.models[key] = {controller: new AbortController()};
-    entry.promise = loadModel(url, digest, entry.controller.signal).catch((error) => {
-      if (this.models[key] === entry) {
-        delete this.models[key];
-        this.retryAt[key] = performance.now() + 5000;
-      }
-      throw error;
-    }).then((gltf) => {
+    entry.promise = loadModel(url, digest, entry.controller.signal).then((gltf) => {
       if (this.disposed || entry.controller.signal.aborted || this.models[key] !== entry) {
         disposeModel(gltf.scene);
         return null;
@@ -487,6 +481,12 @@ export class RoomView {
       entry.prefetching = prefetch(root, {signal: entry.controller.signal}).catch(() => {});
       if (!this.modelsFramed && !this.scaffoldReady) {this.frame(new THREE.Box3().setFromObject(root)); this.modelsFramed = true;}
       return entry;
+    }).catch((error) => {
+      if (this.models[key] === entry) {
+        delete this.models[key];
+        this.retryAt[key] = performance.now() + 5000;
+      }
+      throw error;
     }).finally(() => {
       if (!this.disposed && key === 'seed' && this.state?.added) this.apply(this.state, this.lastOptions);
     });
@@ -995,7 +995,8 @@ export class RoomView {
       clearTimeout(this.seedRetry);
       this.seedRetry = null;
     }
-    const key = waitingForSeed ? this.current || this.incoming || null : digest ? `${model}:${digest}` : model;
+    this.targetModel = digest ? `${model}:${digest}` : model;
+    const key = waitingForSeed ? this.current || this.incoming || null : this.targetModel;
     const partial = !state.model && key === 'seed';
     if (!state.photoItems) this.dropPhotoItems();
     else if (state.photoShow) this.loadPhotoItems(state.photoItems, modelUrl?.(state.photoItems.model));
@@ -1518,6 +1519,17 @@ export class RoomView {
     const near = THREE.MathUtils.clamp(this.camera.position.distanceTo(this.controls.target) * NEAR_SHARE, NEAR_MIN, NEAR_MAX);
     if (Math.abs(near - this.camera.near) > 1e-3) {this.camera.near = near; this.camera.updateProjectionMatrix();}
     this.renderer.render(this.scene, this.camera);
+    this.drawnModel = this.current;
+    this.afterFrame?.();
+  }
+
+  modelStatus() {
+    const key = this.targetModel;
+    if (!key) return 'none';
+    if (this.drawnModel === key && this.current === key && !this.incoming && this.models[key]?.root?.visible) return 'ready';
+    const required = this.state.added && this.lastOptions.modelUrl?.('seed') && !this.models.seed?.root ? 'seed' : key;
+    if (!this.models[required] && (this.retryAt[required] || !this.lastOptions.modelUrl?.(required.split(':')[0]))) return 'error';
+    return 'loading';
   }
 
   versionLabel() {

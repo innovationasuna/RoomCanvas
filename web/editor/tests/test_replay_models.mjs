@@ -57,6 +57,28 @@ function visible(v) {
   return Object.keys(v.models).filter(key => v.models[key].root?.visible);
 }
 
+test('the last room needs a drawn frame of the selected version, including after the clock stops', () => {
+  const v = view();
+  loaded(v, 'articulated:old');
+  v.models['articulated:old'].controller = new AbortController();
+  apply(v, 'articulated', true, {modelEvent: {artifact_digest: 'old'}});
+  tick(v);
+  assert.equal(v.modelStatus(), 'ready');
+
+  const key = 'articulated:new';
+  v.models[key] = {promise: new Promise(() => {})};
+  apply(v, 'articulated', true, {modelEvent: {artifact_digest: 'new'}});
+  assert.equal(v.modelStatus(), 'loading');
+  delete v.models[key];
+  v.retryAt[key] = performance.now() + 5000;
+  assert.equal(v.modelStatus(), 'error');
+  loaded(v, key);
+  v.swap(key);
+  assert.equal(v.modelStatus(), 'loading');
+  tick(v);
+  assert.equal(v.modelStatus(), 'ready');
+});
+
 test('a paused seek emits only the destination and ordinary seeks preserve playback', () => {
   const p = Object.assign(Object.create(Player.prototype), {duration: 10, playing: true, subs: []});
   const frames = [];

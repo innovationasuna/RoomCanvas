@@ -160,7 +160,14 @@ class Job:
                                          for p in record['previews']])
         else:
             run = self.run_dir()
-            state = json.loads((run/'result.json').read_text()) if run else {}
+            state = json.loads((run/'result.json').read_text()) if run and (run/'result.json').is_file() else {}
+            if process.returncode and not state:
+                try:
+                    record = json.loads(process.stdout.strip().splitlines()[-1])
+                    if isinstance(record, dict) and record.get('status') == 'failed':
+                        state = record
+                except (IndexError, json.JSONDecodeError):
+                    pass
             if process.returncode or state.get('status') != 'complete':
                 raise RuntimeError(state.get('error') or '重建未完成，详见服务器日志')
         self.status = 'complete'

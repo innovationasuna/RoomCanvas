@@ -152,7 +152,8 @@ class RunnerTests(unittest.TestCase):
         """While another job holds the lock it also holds the memory; --wait-gpu waits for it."""
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            for path in ('weights/da3-nested-giant-large/x', 'weights/sam3d/pipeline.yaml',
+            for path in ('weights/da3-nested-giant-large/config.json', 'weights/da3-nested-giant-large/model.safetensors',
+                         'weights/sam3d/pipeline.yaml',
                          'third_party/dinov2/hubconf.py'):
                 (root/path).parent.mkdir(parents=True, exist_ok=True)
                 (root/path).touch()
