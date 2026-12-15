@@ -36,15 +36,24 @@ data class RoomBounds(val min: Vec3, val max: Vec3) {
 
 data class RoomLightAncestor(val entityId: Int, val name: String)
 
+data class RoomLightGeometry(
+    val localBounds: RoomBounds,
+    val xAxis: Vec3,
+    val yAxis: Vec3,
+    val zAxis: Vec3,
+    val translation: Vec3
+)
+
 data class NamedRoomBounds(
     val name: String,
     val bounds: RoomBounds,
     /** Outer-to-inner transform ancestors, excluding this renderable's own name. */
     val ancestors: List<RoomLightAncestor> = emptyList(),
-    val entityId: Int? = null
+    val entityId: Int? = null,
+    val geometry: RoomLightGeometry? = null
 )
 
-enum class RoomLightKind { CEILING, WINDOW }
+enum class RoomLightKind { CEILING, CEILING_BOUNCE, WINDOW }
 
 data class RoomLightSpec(
     val kind: RoomLightKind,
@@ -60,6 +69,14 @@ object RoomLightLayout {
     const val CEILING_WATTS = 65f
     const val CEILING_TEMPERATURE_K = 4700f
     const val CEILING_DROP_M = 0.30f
+    const val CEILING_BOUNCE_WATTS = 28f
+    const val CEILING_BOUNCE_EXTRA_DROP_M = 1.20f
+    const val CEILING_BOUNCE_WINDOW_SHIFT = 0.20f
+    const val CEILING_BOUNCE_TEMPERATURE_K = 6500f
+    const val CEILING_CORNER_BOUNCE_WATTS = 18f
+    const val CEILING_CORNER_BOUNCE_INSET_M = 0.45f
+    const val CEILING_CORNER_BOUNCE_SPAN = 0.80f
+    const val CEILING_CORNER_BOUNCE_MIN_HALF_WIDTH_M = 1.50f
     const val WINDOW_WATTS = 220f
     const val WINDOW_TEMPERATURE_K = 6500f
     const val WINDOW_INSET_M = 0.08f
@@ -109,6 +126,7 @@ object RoomLightLayout {
         }.map { it.bounds }.reduceOrNull(RoomBounds::union) ?: fallback
     }
 
+    /** [maxLocalLights] 限制直射主灯；近窗可额外有中央补光，宽窗两端再各有一盏角落补光。 */
     fun plan(room: RoomBounds, parts: List<NamedRoomBounds>, maxLocalLights: Int = 4): List<RoomLightSpec> {
         if (maxLocalLights <= 0) return emptyList()
         val falloff = (room.diagonal * LIGHT_FALLOFF_MULTIPLIER).coerceAtLeast(1f)
@@ -131,13 +149,17 @@ object RoomLightLayout {
         val ancestorEntities = parts.flatMap { it.ancestors }.map { it.entityId }.toSet()
         val windowGroups = parts.mapNotNull { part -> windowKey(part, ancestorEntities)?.let { it to part } }
             .groupBy({ it.first }, { it.second })
-            .map { (key, group) -> key to group.map { it.bounds }.reduce(RoomBounds::union) }
+            .map { (key, group) ->
+                val bounds = group.map { it.bounds }.reduce(RoomBounds::union)
+                key to WindowGroup(bounds, windowPlane(group, bounds, room.center))
+            }
             // Entity IDs identify groups but must not decide which lights survive
             // the budget: IDs may change when the same model is loaded again.
             .sortedWith(compareBy({ it.first.name },
-                { it.second.min.x }, { it.second.min.y }, { it.second.min.z },
-                { it.second.max.x }, { it.second.max.y }, { it.second.max.z }))
-        val windowLights = windowGroups.map { (_, bounds) ->
+                { it.second.bounds.min.x }, { it.second.bounds.min.y }, { it.second.bounds.min.z },
+                { it.second.bounds.max.x }, { it.second.bounds.max.y }, { it.second.bounds.max.z }))
+        val windowLights = windowGroups.map { (_, group) ->
+            val bounds = group.bounds
             val center = bounds.center
             val roomCenter = room.center
             var inwardX = roomCenter.x - center.x
@@ -170,6 +192,158 @@ object RoomLightLayout {
         }
 
         val ceilingBudget = if (windowLights.isEmpty()) maxLocalLights else maxLocalLights - 1
-        return (ceilingLights.take(ceilingBudget) + windowLights).take(maxLocalLights)
+        val directLights = (ceilingLights.take(ceilingBudget) + windowLights).take(maxLocalLights)
+        val window = directLights.firstOrNull { it.kind == RoomLightKind.WINDOW }
+        val nearWindowLamp = if (window != null && parts.any { linearFixture.matches(it.name) }) {
+            directLights.filter { it.kind == RoomLightKind.CEILING }.minByOrNull { lamp ->
+                val dx = lamp.position.x - window.position.x
+                val dz = lamp.position.z - window.position.z
+                dx * dx + dz * dz
+            }
+        } else {
+            null
+        }
+        val centralBounce = nearWindowLamp?.let { lamp ->
+            lamp.copy(
+                kind = RoomLightKind.CEILING_BOUNCE,
+                position = Vec3(
+                    lamp.position.x + (window!!.position.x - lamp.position.x) *
+                        CEILING_BOUNCE_WINDOW_SHIFT,
+                    lamp.position.y - CEILING_BOUNCE_EXTRA_DROP_M,
+                    lamp.position.z + (window.position.z - lamp.position.z) *
+                        CEILING_BOUNCE_WINDOW_SHIFT
+                ),
+                direction = Vec3(0f, 1f, 0f),
+                watts = CEILING_BOUNCE_WATTS,
+                temperatureKelvin = CEILING_BOUNCE_TEMPERATURE_K
+            )
+        }
+        val selectedWindow = window?.let { selected ->
+            windowGroups.getOrNull(windowLights.indexOf(selected))?.second
+        }
+        val cornerBounces = if (nearWindowLamp != null && selectedWindow?.plane != null) {
+            windowCornerBounces(nearWindowLamp, selectedWindow.bounds, selectedWindow.plane)
+        } else {
+            emptyList()
+        }
+        return directLights + listOfNotNull(centralBounce) + cornerBounces
+    }
+
+    private data class WindowGroup(val bounds: RoomBounds, val plane: WindowPlane?)
+
+    private data class WindowPlane(val inward: Vec3, val tangent: Vec3, val halfWidth: Float)
+
+    private fun windowPlane(
+        parts: List<NamedRoomBounds>,
+        bounds: RoomBounds,
+        roomCenter: Vec3
+    ): WindowPlane? {
+        if (parts.all { it.geometry == null }) return axisAlignedWindowPlane(bounds, roomCenter)
+        val geometries = parts.map { it.geometry ?: return null }
+        val axes = geometries.map { geometry ->
+            val local = geometry.localBounds
+            val sizeX = (local.max.x - local.min.x) * sqrt(dot(geometry.xAxis, geometry.xAxis))
+            val sizeZ = (local.max.z - local.min.z) * sqrt(dot(geometry.zAxis, geometry.zAxis))
+            if (sizeX <= 1e-6f || sizeZ <= 1e-6f || sizeX == sizeZ) return null
+            val normal = horizontalDirection(if (sizeX < sizeZ) geometry.xAxis else geometry.zAxis)
+                ?: return null
+            val tangent = horizontalDirection(if (sizeX < sizeZ) geometry.zAxis else geometry.xAxis)
+                ?: return null
+            if (kotlin.math.abs(dot(normal, tangent)) > 1e-3f) return null
+            normal to tangent
+        }
+        val reference = axes.first().first
+        if (axes.any { kotlin.math.abs(dot(it.first, reference)) < 0.999f }) return null
+
+        val toRoom = Vec3(
+            roomCenter.x - bounds.center.x,
+            0f,
+            roomCenter.z - bounds.center.z
+        )
+        val normal = if (dot(reference, toRoom) >= 0f) {
+            reference
+        } else {
+            Vec3(-reference.x, 0f, -reference.z)
+        }
+        if (kotlin.math.abs(dot(normal, toRoom)) < 1e-6f) return null
+        val tangent = Vec3(-normal.z, 0f, normal.x)
+        var minProjection = Float.POSITIVE_INFINITY
+        var maxProjection = Float.NEGATIVE_INFINITY
+        geometries.forEach { geometry ->
+            val local = geometry.localBounds
+            val center = local.center
+            val worldCenter = Vec3(
+                geometry.translation.x + geometry.xAxis.x * center.x +
+                    geometry.yAxis.x * center.y + geometry.zAxis.x * center.z,
+                geometry.translation.y + geometry.xAxis.y * center.x +
+                    geometry.yAxis.y * center.y + geometry.zAxis.y * center.z,
+                geometry.translation.z + geometry.xAxis.z * center.x +
+                    geometry.yAxis.z * center.y + geometry.zAxis.z * center.z
+            )
+            val centerProjection = dot(worldCenter, tangent)
+            val radius = kotlin.math.abs(dot(geometry.xAxis, tangent)) *
+                (local.max.x - local.min.x) * 0.5f +
+                kotlin.math.abs(dot(geometry.yAxis, tangent)) *
+                (local.max.y - local.min.y) * 0.5f +
+                kotlin.math.abs(dot(geometry.zAxis, tangent)) *
+                (local.max.z - local.min.z) * 0.5f
+            minProjection = minOf(minProjection, centerProjection - radius)
+            maxProjection = maxOf(maxProjection, centerProjection + radius)
+        }
+        val halfWidth = (maxProjection - minProjection) * 0.5f
+        if (!halfWidth.isFinite() || halfWidth <= 0f) return null
+        return WindowPlane(normal, tangent, halfWidth)
+    }
+
+    private fun axisAlignedWindowPlane(bounds: RoomBounds, roomCenter: Vec3): WindowPlane? {
+        val sizeX = bounds.max.x - bounds.min.x
+        val sizeZ = bounds.max.z - bounds.min.z
+        val normal = when {
+            sizeX < sizeZ -> Vec3(1f, 0f, 0f)
+            sizeZ < sizeX -> Vec3(0f, 0f, 1f)
+            else -> return null
+        }
+        val toRoom = Vec3(roomCenter.x - bounds.center.x, 0f, roomCenter.z - bounds.center.z)
+        if (kotlin.math.abs(dot(normal, toRoom)) < 1e-6f) return null
+        val inward = if (dot(normal, toRoom) > 0f) {
+            normal
+        } else {
+            Vec3(-normal.x, 0f, -normal.z)
+        }
+        return WindowPlane(inward, Vec3(-inward.z, 0f, inward.x), maxOf(sizeX, sizeZ) * 0.5f)
+    }
+
+    private fun horizontalDirection(vector: Vec3): Vec3? {
+        val length = sqrt(vector.x * vector.x + vector.y * vector.y + vector.z * vector.z)
+        val horizontalLength = sqrt(vector.x * vector.x + vector.z * vector.z)
+        if (horizontalLength < 1e-6f || kotlin.math.abs(vector.y) > length * 1e-3f) return null
+        return Vec3(vector.x / horizontalLength, 0f, vector.z / horizontalLength)
+    }
+
+    private fun dot(a: Vec3, b: Vec3) = a.x * b.x + a.y * b.y + a.z * b.z
+
+    private fun windowCornerBounces(
+        lamp: RoomLightSpec,
+        bounds: RoomBounds,
+        plane: WindowPlane
+    ): List<RoomLightSpec> {
+        if (plane.halfWidth < CEILING_CORNER_BOUNCE_MIN_HALF_WIDTH_M) return emptyList()
+
+        val center = bounds.center
+        return listOf(-1f, 1f).map { side ->
+            val along = side * plane.halfWidth * CEILING_CORNER_BOUNCE_SPAN
+            RoomLightSpec(
+                kind = RoomLightKind.CEILING_BOUNCE,
+                position = Vec3(
+                    center.x + plane.inward.x * CEILING_CORNER_BOUNCE_INSET_M + plane.tangent.x * along,
+                    lamp.position.y - CEILING_BOUNCE_EXTRA_DROP_M,
+                    center.z + plane.inward.z * CEILING_CORNER_BOUNCE_INSET_M + plane.tangent.z * along
+                ),
+                direction = Vec3(0f, 1f, 0f),
+                watts = CEILING_CORNER_BOUNCE_WATTS,
+                temperatureKelvin = CEILING_BOUNCE_TEMPERATURE_K,
+                falloff = lamp.falloff
+            )
+        }
     }
 }

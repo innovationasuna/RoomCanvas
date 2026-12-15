@@ -192,6 +192,49 @@ class PhysicalRoomLightingEnvironmentTest {
     }
 
     @Test
+    fun modeledWideWindowAddsNeutralCentralAndCornerBounces() = withRig { rig ->
+        val model = glb(listOf(
+            node("Linear light housing", mesh = true,
+                translation = floatArrayOf(0f, 3f, 0f), scale = floatArrayOf(2f, 0.1f, 2f)),
+            node("Window0", mesh = true,
+                translation = floatArrayOf(-4f, 1.5f, 0f), scale = floatArrayOf(0.1f, 1f, 4f))
+        ), listOf(0, 1))
+        val hdr = rig.environment()
+        rig.lighting.setEnvironment(hdr)
+        rig.lighting.applyTo(addModel(rig.scene, model))
+        assertPhysical(rig.scene, hdr)
+
+        val lights = rig.scene.nativeLights()
+        assertEquals(5, lights.size)
+        val ceiling = lights.single { it.direction[1] < -0.99f }
+        val upward = lights.filter { it.direction[1] > 0.99f }
+        val window = lights.single { it !== ceiling && it !in upward }
+        val central = upward.single { abs(it.position[2]) < 1e-5f }
+        val corners = upward.filter { it !== central }.sortedBy { it.position[2] }
+        assertEquals(3, upward.size)
+        assertEquals(2, corners.size)
+        assertEquals(LightManager.Type.FOCUSED_SPOT, central.type)
+        assertVector(floatArrayOf(0f, 2.65f, 0f), ceiling.position)
+        assertVector(floatArrayOf(
+            ceiling.position[0] + (window.position[0] - ceiling.position[0]) * 0.20f,
+            2.65f - 1.20f,
+            ceiling.position[2] + (window.position[2] - ceiling.position[2]) * 0.20f
+        ), central.position)
+        assertVector(floatArrayOf(0f, 1f, 0f), central.direction)
+        assertEquals(window.color, central.color)
+        assertTrue(central.intensity < ceiling.intensity)
+        corners.forEachIndexed { index, corner ->
+            assertVector(floatArrayOf(
+                -4f + 0.45f,
+                2.65f - 1.20f,
+                if (index == 0) -1.6f else 1.6f
+            ), corner.position)
+            assertEquals(window.color, corner.color)
+            assertTrue(corner.intensity < central.intensity)
+        }
+    }
+
+    @Test
     fun activityCompletingHdrWithoutAModelDoesNotInitializeLightingOrChangeDefaults() {
         instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.CAMERA)
         val prefs = context.getSharedPreferences("vr_walkthrough", Context.MODE_PRIVATE)

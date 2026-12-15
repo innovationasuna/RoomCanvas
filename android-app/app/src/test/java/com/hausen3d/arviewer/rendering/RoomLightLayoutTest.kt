@@ -337,7 +337,7 @@ class RoomLightLayoutTest {
     }
 
     @Test
-    fun `three linear fixtures and window replace ceiling equipment`() {
+    fun `linear fixtures preserve direct lights and add a neutral central bounce`() {
         val parts = listOf(
             NamedRoomBounds("Ceiling0", bounds(-4f, 1.1f, -2f, 4f, 1.2f, 2f)),
             NamedRoomBounds("Ceiling detector housing", bounds(-1f, 1f, -1f, 0f, 1.1f, 0f)),
@@ -350,13 +350,163 @@ class RoomLightLayoutTest {
 
         val lights = RoomLightLayout.plan(room, parts)
 
-        assertEquals(4, lights.size)
+        assertEquals(5, lights.size)
         assertEquals(3, lights.count { it.kind == RoomLightKind.CEILING })
         assertEquals(1, lights.count { it.kind == RoomLightKind.WINDOW })
-        val lightY = 1f - RoomLightLayout.CEILING_DROP_M
+        val lightY = 1f - 0.30f
         assertVecEquals(Vec3(0f, lightY, -1.5f), lights[0].position)
         assertVecEquals(Vec3(0f, lightY, 0.5f), lights[1].position)
         assertVecEquals(Vec3(0f, lightY, 2.5f), lights[2].position)
+        val bounce = lights.single { it.kind == RoomLightKind.CEILING_BOUNCE }
+        val direct = lights[1]
+        val window = lights.single { it.kind == RoomLightKind.WINDOW }
+        assertVecEquals(
+            Vec3(
+                direct.position.x + (window.position.x - direct.position.x) * 0.20f,
+                lightY - 1.20f,
+                direct.position.z + (window.position.z - direct.position.z) * 0.20f
+            ),
+            bounce.position
+        )
+        assertVecEquals(Vec3(0f, 1f, 0f), requireNotNull(bounce.direction))
+        assertEquals(28f, bounce.watts, 0f)
+        assertEquals(6500f, bounce.temperatureKelvin, 0f)
+        assertTrue(bounce.watts < lights.first { it.kind == RoomLightKind.CEILING }.watts)
+        assertEquals(1, RoomLightLayout.plan(room, parts, maxLocalLights = 1).size)
+    }
+
+    @Test
+    fun `wide window adds symmetric neutral white corner bounces`() {
+        val parts = listOf(
+            NamedRoomBounds("Linear light housing", bounds(-1f, 1f, 0f, 1f, 1.1f, 1f)),
+            NamedRoomBounds("Window0", bounds(-4f, -0.5f, -1.8f, -3.9f, 1f, 1.8f))
+        )
+
+        val lights = RoomLightLayout.plan(room, parts)
+        val bounces = lights.filter { it.kind == RoomLightKind.CEILING_BOUNCE }
+        val corners = bounces.filter { it.position.x < -3f }.sortedBy { it.position.z }
+
+        assertEquals(5, lights.size)
+        assertEquals(3, bounces.size)
+        assertEquals(2, corners.size)
+        val expectedY = 1f - 0.30f - 1.20f
+        val expectedX = -3.95f + 0.45f
+        val expectedZ = 1.8f * 0.80f
+        corners.forEachIndexed { index, corner ->
+            assertVecEquals(Vec3(expectedX, expectedY, if (index == 0) -expectedZ else expectedZ),
+                corner.position)
+            assertVecEquals(Vec3(0f, 1f, 0f), requireNotNull(corner.direction))
+            assertEquals(18f, corner.watts, 0f)
+            assertEquals(6500f, corner.temperatureKelvin, 0f)
+            assertTrue(corner.watts < 28f)
+        }
+    }
+
+    @Test
+    fun `offset wide window uses wall normal and its actual width`() {
+        val offsetRoom = bounds(-4f, -1.5f, -4f, 4f, 1.2f, 4f)
+        val parts = listOf(
+            NamedRoomBounds("Linear light housing", bounds(-1f, 1f, -1f, 1f, 1.1f, 1f)),
+            NamedRoomBounds("Window0", bounds(-4f, -0.5f, 0.4f, -3.9f, 1f, 3.6f))
+        )
+
+        val lights = RoomLightLayout.plan(offsetRoom, parts)
+        val corners = lights.filter {
+            it.kind == RoomLightKind.CEILING_BOUNCE && it.position.x < -3f
+        }.sortedBy { it.position.z }
+
+        assertEquals(5, lights.size)
+        assertEquals(2, corners.size)
+        assertVecEquals(Vec3(-3.50f, -0.50f, 0.72f), corners[0].position)
+        assertVecEquals(Vec3(-3.50f, -0.50f, 3.28f), corners[1].position)
+    }
+
+    @Test
+    fun `rotated window uses local width and excludes thickness`() {
+        val lamp = NamedRoomBounds(
+            "Linear light housing", bounds(-1f, 1f, -1f, 1f, 1.1f, 1f)
+        )
+
+        val narrowLights = RoomLightLayout.plan(
+            room,
+            listOf(lamp, rotatedWindow(width = 2.80f, thickness = 0.40f, angleDegrees = 45.0))
+        )
+        assertEquals(3, narrowLights.size)
+        assertEquals(1, narrowLights.count { it.kind == RoomLightKind.CEILING_BOUNCE })
+
+        val wideLights = RoomLightLayout.plan(
+            room,
+            listOf(lamp, rotatedWindow(width = 3.60f, thickness = 0.40f, angleDegrees = 45.0))
+        )
+        val corners = wideLights.filter {
+            it.kind == RoomLightKind.CEILING_BOUNCE && it.position.x < -1f
+        }.sortedBy { it.position.z }
+        assertEquals(5, wideLights.size)
+        assertEquals(2, corners.size)
+        val cosine = kotlin.math.cos(Math.toRadians(45.0)).toFloat()
+        val sine = kotlin.math.sin(Math.toRadians(45.0)).toFloat()
+        val along = 1.80f * 0.80f
+        val inset = 0.45f
+        assertVecEquals(
+            Vec3(-2.8f + cosine * inset - sine * along, -0.50f, -sine * inset - cosine * along),
+            corners[0].position
+        )
+        assertVecEquals(
+            Vec3(-2.8f + cosine * inset + sine * along, -0.50f, -sine * inset + cosine * along),
+            corners[1].position
+        )
+    }
+
+    @Test
+    fun `scaled unit cube window uses world axis lengths`() {
+        val local = bounds(-0.5f, -0.5f, -0.5f, 0.5f, 0.5f, 0.5f)
+        val window = NamedRoomBounds(
+            "Window0",
+            bounds(-4.05f, -0.25f, -2f, -3.95f, 0.75f, 2f),
+            geometry = RoomLightGeometry(
+                localBounds = local,
+                xAxis = Vec3(0.1f, 0f, 0f),
+                yAxis = Vec3(0f, 1f, 0f),
+                zAxis = Vec3(0f, 0f, 4f),
+                translation = Vec3(-4f, 0.25f, 0f)
+            )
+        )
+        val lamp = NamedRoomBounds(
+            "Linear light housing", bounds(-1f, 1f, -1f, 1f, 1.1f, 1f)
+        )
+
+        val lights = RoomLightLayout.plan(room, listOf(lamp, window))
+        val corners = lights.filter {
+            it.kind == RoomLightKind.CEILING_BOUNCE && it.position.x < -3f
+        }.sortedBy { it.position.z }
+
+        assertEquals(5, lights.size)
+        assertEquals(2, corners.size)
+        assertVecEquals(Vec3(-3.55f, -0.50f, -1.60f), corners[0].position)
+        assertVecEquals(Vec3(-3.55f, -0.50f, 1.60f), corners[1].position)
+    }
+
+    private fun rotatedWindow(width: Float, thickness: Float, angleDegrees: Double): NamedRoomBounds {
+        val local = bounds(
+            -thickness * 0.5f, -0.75f, -width * 0.5f,
+            thickness * 0.5f, 0.75f, width * 0.5f
+        )
+        val cosine = kotlin.math.cos(Math.toRadians(angleDegrees)).toFloat()
+        val sine = kotlin.math.sin(Math.toRadians(angleDegrees)).toFloat()
+        val geometry = RoomLightGeometry(
+            localBounds = local,
+            xAxis = Vec3(cosine, 0f, -sine),
+            yAxis = Vec3(0f, 1f, 0f),
+            zAxis = Vec3(sine, 0f, cosine),
+            translation = Vec3(-2.8f, 0.25f, 0f)
+        )
+        val halfX = (kotlin.math.abs(cosine) * thickness + kotlin.math.abs(sine) * width) * 0.5f
+        val halfZ = (kotlin.math.abs(sine) * thickness + kotlin.math.abs(cosine) * width) * 0.5f
+        return NamedRoomBounds(
+            "Window0",
+            bounds(-2.8f - halfX, -0.5f, -halfZ, -2.8f + halfX, 1f, halfZ),
+            geometry = geometry
+        )
     }
 
     private fun path(vararg names: String) = names.map { RoomLightAncestor(it.hashCode(), it) }

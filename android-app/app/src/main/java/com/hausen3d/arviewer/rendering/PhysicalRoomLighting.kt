@@ -11,7 +11,7 @@ import io.github.sceneview.environment.Environment
 import io.github.sceneview.node.ModelNode
 
 /**
- * RoomCanvas 物理配方的实时移动端版本：IBL + 顶灯 + 窗户入光。
+ * RoomCanvas 物理配方的实时移动端版本：IBL + 顶灯 + 窗户入光 + 局部反射补光。
  * 不使用日光与实时阴影；接触暗部由 SSAO 提供。
  */
 class PhysicalRoomLighting(private val sceneView: SceneView) {
@@ -108,7 +108,7 @@ class PhysicalRoomLighting(private val sceneView: SceneView) {
             sceneView.mainLightNode = originalMainLight
             sceneView.cameraNode.setExposure(originalAperture, originalShutterSpeed, originalSensitivity)
             val reason = if (indirectLight == null) "environment-unavailable" else "unrecognized-room"
-            debugLightSummary = "lights=$authoredLightCount ceiling=0 window=0 " +
+            debugLightSummary = "lights=$authoredLightCount ceiling=0 bounce=0 window=0 " +
                 "gltfLights=${authoredLightCount > 0} fallback=$reason"
             Log.i(TAG, "房间照明：保留原有照明，$debugLightSummary")
             return
@@ -125,6 +125,7 @@ class PhysicalRoomLighting(private val sceneView: SceneView) {
         localLights.forEach(::createLocalLight)
         debugLightSummary = "lights=${lightEntities.size + authoredLightCount} " +
             "ceiling=${localLights.count { it.kind == RoomLightKind.CEILING }} " +
+            "bounce=${localLights.count { it.kind == RoomLightKind.CEILING_BOUNCE }} " +
             "window=${localLights.count { it.kind == RoomLightKind.WINDOW }} " +
             "gltfLights=${authoredLightCount > 0}"
         Log.i(
@@ -209,16 +210,29 @@ class PhysicalRoomLighting(private val sceneView: SceneView) {
             }
             return path.asReversed()
         }
+        val box = Box()
+        val transform = FloatArray(16)
         return asset.renderableEntities.toList().mapNotNull { entity ->
             val name = asset.getName(entity).orEmpty()
             if (!transformManager.hasComponent(entity)) return@mapNotNull null
             val renderable = renderableManager.getInstance(entity)
-            val box = renderableManager.getAxisAlignedBoundingBox(renderable, Box())
-            val transform = transformManager.getWorldTransform(
-                transformManager.getInstance(entity),
-                FloatArray(16)
-            )
-            NamedRoomBounds(name, box.transform(transform), ancestors(entity), entity)
+            renderableManager.getAxisAlignedBoundingBox(renderable, box)
+            transformManager.getWorldTransform(transformManager.getInstance(entity), transform)
+            val ancestors = ancestors(entity)
+            val geometry = if (name.startsWith("window", ignoreCase = true) ||
+                ancestors.any { it.name.startsWith("window", ignoreCase = true) }
+            ) {
+                RoomLightGeometry(
+                    localBounds = box.toRoomBounds(),
+                    xAxis = Vec3(transform[0], transform[1], transform[2]),
+                    yAxis = Vec3(transform[4], transform[5], transform[6]),
+                    zAxis = Vec3(transform[8], transform[9], transform[10]),
+                    translation = Vec3(transform[12], transform[13], transform[14])
+                )
+            } else {
+                null
+            }
+            NamedRoomBounds(name, box.transform(transform), ancestors, entity, geometry)
         }
     }
 
