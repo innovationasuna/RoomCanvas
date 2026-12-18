@@ -2,6 +2,8 @@
 
 ## 体验展示
 
+**已下载的 EXE 不会自动更新。** 只体验已发布的功能，直接解压运行即可。要使用 `main` 上尚未发布的改动，请[自行重新打包 Windows 版](#重新打包-windows-版)。例如，`showcase-v0.2.0` 未包含 [#176](https://github.com/innovationasuna/RoomCanvas/pull/176) 对手势重复确认和物品落点的修复。
+
 解压整个发布目录，双击 `RoomCanvas-Showcase.exe`。保持启动窗口打开，在自动打开的浏览器里选择「模拟重建」。如果系统未自动打开浏览器，复制启动窗口显示的本机网址。使用支持 WebGL 2 的现代浏览器，开启硬件加速。Windows 体验者只需可执行文件及其旁边的 `_internal/`、`web/` 和 `data/`。
 
 - 选择房间可查看扫描现场照片、播放带真实点云与中间模型的重建记录，再点击进入编辑器。拖动时间轴或切换倍速可定位到想看的阶段。
@@ -67,15 +69,27 @@ SSH 模式使用系统 OpenSSH 和当前用户的 SSH Config。先用终端 `ssh
 
 ## 开发者构建
 
-从仓库根目录运行。构建机需要与目标平台相同的 OS 和架构、Python 3.11 或更新版本。Python、PyInstaller、NumPy 和 Pillow 仅用于制作发行物。构建完成后可把整个目录移动到另一台电脑。
+### 重新打包 Windows 版
+
+源码仓库不包含完整的教室和 QQ 企鹅案例。复用发布包里的 `data` 目录即可保留模型和回放，无需连接重建服务器或使用 GPU。
+
+1. 在 Windows x64 上安装 64 位 Python 3.11，获取并解压[最新 main 源码](https://github.com/innovationasuna/RoomCanvas/archive/refs/heads/main.zip)，或使用已更新到 `main` 的本地仓库。
+2. 将 [Windows 完整包](https://github.com/innovationasuna/RoomCanvas/releases/latest/download/RoomCanvas-Showcase-win-x64.zip) 解压到源码根目录下的 `runs/old-release/`，确认存在 `runs/old-release/data/manifest.json`。已有解压好的旧版时，也可直接将下方 `--data` 后的路径改为旧版的 `data` 目录。
+3. 在源码根目录打开 PowerShell，依次运行以下命令。首次安装依赖需要联网。
 
 ```powershell
 py -3.11 -m venv runs/showcase-build
 .\runs\showcase-build\Scripts\python.exe -m pip install -r showcase/requirements-build.txt
-.\runs\showcase-build\Scripts\python.exe showcase/build.py
+.\runs\showcase-build\Scripts\python.exe showcase/build.py --data .\runs\old-release\data
 ```
 
-默认输出为 `dist/RoomCanvas-Showcase/`。已有输出目录会受到保护，再次构建可以用 `--output dist/RoomCanvas-Showcase-next`。如图像处理和冻结工具分别位于两个 Python 环境，使用持有 NumPy 和 Pillow 的解释器运行脚本，再指定 `--pyinstaller-python <含 PyInstaller 的 python.exe>`。其余桌面系统可原生运行同一构建脚本，其发布物需要在相应系统上另作浏览器和打包验证。
+确认构建摘要中教室的「回放」「编辑」和企鹅的「模型」「标定」均为 `True`。双击 `dist/RoomCanvas-Showcase/RoomCanvas-Showcase.exe` 启动新版。在其他电脑上运行时，请带上整个 `RoomCanvas-Showcase` 目录。
+
+### 其他构建方式
+
+已按下文导出案例到 `runs/showcase-input/` 时，可省略 `--data`。直接在新下载的源码中省略该参数，生成的包会缺少完整案例。
+
+默认输出为 `dist/RoomCanvas-Showcase/`。已有输出目录会受到保护，再次构建可以用 `--output dist/RoomCanvas-Showcase-next`。如图像处理和冻结工具分别位于两个 Python 环境，使用持有 NumPy 和 Pillow 的解释器运行脚本，再指定 `--pyinstaller-python <含 PyInstaller 的 python.exe>`。其他平台请在目标系统和架构上使用 Python 3.11 或更新版本构建并验证。
 
 发布 Windows 完整包时，先确认构建摘要中房间回放、编辑、企鹅模型和标定均可用。在此次构建的输出目录中运行下面的命令，将同一个 ZIP 上传到 Release，并把 SHA-256 写入发布说明。后续版本沿用附件名，仓库首页的下载链接会跟随 GitHub Latest。
 
@@ -84,11 +98,11 @@ python -m zipfile -c ../RoomCanvas-Showcase-win-x64.zip RoomCanvas-Showcase.exe 
 Get-FileHash ../RoomCanvas-Showcase-win-x64.zip -Algorithm SHA256
 ```
 
-只验证前端和资源时，可先构建开发用目录，再运行标准库启动器。
+按上面的 Windows 步骤准备好案例和构建环境后，也可以只预览前端和资源，跳过生成 EXE 的步骤。
 
 ```powershell
-python showcase/build.py --assets-only --output runs/showcase-preview
-python showcase/launcher.py --root runs/showcase-preview
+.\runs\showcase-build\Scripts\python.exe showcase/build.py --data runs/old-release/data --assets-only --output runs/showcase-preview
+.\runs\showcase-build\Scripts\python.exe showcase/launcher.py --root runs/showcase-preview
 ```
 
 可在装有 Playwright 的测试机上从实际发行物验证离线流程，普通体验者直接使用浏览器即可。下面的验收命令使用本机 Edge，并增加手势资源检查。

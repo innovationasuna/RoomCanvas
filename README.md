@@ -24,6 +24,8 @@
 
 Windows 用户可下载一个 ZIP 体验教室和 QQ 企鹅。完整解压后双击 `RoomCanvas-Showcase.exe`，即可离线回看重建、标定企鹅并把它放进教室。[下载 Windows x64 完整包](https://github.com/innovationasuna/RoomCanvas/releases/latest/download/RoomCanvas-Showcase-win-x64.zip) · [Showcase 使用说明](showcase/README.md)
 
+**想用最新改动？** Windows 完整包只包含发布时的功能，不会随 `main` 分支自动更新。要在下次发布前用上新版手势等改动，请[复用发布包里的案例，自行重新打包](showcase/README.md#重新打包-windows-版)。
+
 <table>
 <tr><td width="50%" valign="top">
 
