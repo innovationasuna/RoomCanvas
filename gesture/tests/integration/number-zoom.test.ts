@@ -36,7 +36,7 @@ async function setup(){
    update(a:Point,b:Point){zoom=baseline.zoom*Math.hypot(a.u-b.u,a.v-b.v)/baseline.distance;},finish(){}},
  });
  runtime=new GestureRuntime({videoWidth:640,videoHeight:480} as HTMLVideoElement,{
-  canSwitch:()=>!input.active&&!input.leftActive&&!input.dual,
+  canSwitch:()=>!input.active&&!input.dual,
   confirmationTarget:()=>({previewId:null,allowed:false}),
   interrupted(){input.interrupt();},error(message){throw new Error(message);},
   frame(frame){

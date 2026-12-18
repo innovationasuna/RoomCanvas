@@ -1,7 +1,7 @@
 import type { Hand, TrackingFrame } from '../shared/types';
 import { validHand } from './number-mode';
 
-export const THUMB_CONFIRM = { holdMs: 1000, reverseRate: 2, lossMs: 200 } as const;
+export const THUMB_CONFIRM = { holdMs: 1000, releaseMs: 150, reverseRate: 2, lossMs: 200 } as const;
 export interface ThumbFeedback {
   phase: 'missing' | 'uncertain' | 'ambiguous' | 'waiting' | 'blocked' | 'neutral' | 'pose' | 'confirming' | 'sent';
   progress: number;
@@ -48,36 +48,51 @@ export class ThumbConfirmSelector {
   private balance = 0;
   private previous: number | null = null;
   private preview: string | null = null;
-  private sent = false;
+  private sentSign = 0;
+  private releaseSince: number | null = null;
   reset() {
+    this.sentSign = 0;
+    this.interrupt();
+  }
+  interrupt() {
     this.balance = 0;
     this.previous = null;
     this.preview = null;
-    this.sent = false;
+    this.releaseSince = null;
     this.feedback = {phase: 'missing', progress: 0};
   }
   process(frame: TrackingFrame, aspect: number, previewId: string | null, allowed = true, allowCancel = true): string | null {
     const time = frame.timestamp;
-    if (!previewId || !allowed || !Number.isFinite(time)) {
-      this.reset();
-      this.feedback.phase = previewId ? 'blocked' : 'waiting';
-      return null;
-    }
-    if (this.preview !== previewId || (this.previous !== null &&
-        (time < this.previous || time - this.previous >= THUMB_CONFIRM.lossMs))) this.reset();
-    if (!allowCancel && this.balance < 0) this.reset();
-    const dt = time - (this.previous ?? time);
-    this.previous = time;
+    const gap = this.previous !== null && (time < this.previous || time - this.previous >= THUMB_CONFIRM.lossMs);
+    if (gap || !Number.isFinite(time)) this.interrupt();
+    const dt = this.preview === previewId ? time - (this.previous ?? time) : 0;
+    this.previous = Number.isFinite(time) ? time : null;
+    if (this.preview !== previewId) this.balance = 0;
     this.preview = previewId;
     const hands = frame.hands.filter(h => h.side === 'Right');
     const hand = hands.length === 1 && validHand(hands[0]) ? hands[0] : undefined;
     const sign = hand && isRightThumbsUp(hand, aspect) ? 1 : hand && isRightThumbsDown(hand, aspect) ? -1 : 0;
 
-    if (this.sent) {
-      if (sign === Math.sign(this.balance)) return null;
-      this.balance = 0;
+    if (this.sentSign) {
+      if (hand && sign !== this.sentSign && Number.isFinite(time)) this.releaseSince ??= time;
+      else this.releaseSince = null;
+      if (this.releaseSince !== null && time - this.releaseSince >= THUMB_CONFIRM.releaseMs) {
+        this.sentSign = 0;
+        this.releaseSince = null;
+        this.balance = 0;
+      }
     }
-    this.sent = false;
+    if (!previewId || !allowed || !Number.isFinite(time)) {
+      this.balance = 0;
+      this.preview = null;
+      this.feedback = {phase: previewId ? 'blocked' : 'waiting', progress: 0};
+      return null;
+    }
+    if (this.sentSign) {
+      this.feedback = {phase:'sent', progress:1, ...(this.sentSign < 0 ? {action:'cancel' as const} : {})};
+      return null;
+    }
+    if (!allowCancel && this.balance < 0) this.balance = 0;
     const oldSign = Math.sign(this.balance);
     let remaining = dt;
     if (oldSign && oldSign !== sign) {
@@ -92,7 +107,8 @@ export class ThumbConfirmSelector {
     const progress = Math.min(1, Math.abs(this.balance) / THUMB_CONFIRM.holdMs);
     this.feedback = {phase: progress === 1 ? 'sent' : progress || canAccumulate ? 'confirming' : hand ? 'pose' : 'missing',
       progress, ...(progress && Math.sign(this.balance) !== sign ? {retreating:true} : {}), ...(this.balance < 0 || (!this.balance && sign < 0) ? {action: 'cancel' as const} : {})};
-    this.sent = progress === 1;
-    return this.sent ? previewId : null;
+    if (progress < 1) return null;
+    this.sentSign = Math.sign(this.balance);
+    return previewId;
   }
 }

@@ -100,7 +100,7 @@ export class GestureRuntime {
       return false;
     }
   }
-  interrupt(cancelPending = false, preserveNumbers = false) { this.gestures.reset(); this.observation.reset(); this.thumb.reset(); if (!preserveNumbers) this.numbers.reset(); this.callbacks.interrupted(cancelPending); }
+  interrupt(cancelPending = false, preserveNumbers = false) { this.gestures.reset(); this.observation.reset(); this.thumb.interrupt(); if (!preserveNumbers) this.numbers.reset(); this.callbacks.interrupted(cancelPending); }
   // 短暂页面停顿后留一个识别周期等待新帧；正常运行时仍按原丢手时限处理。
   private checkActivity(now: number) {
     const gap = now - this.lastActivity;
@@ -112,7 +112,7 @@ export class GestureRuntime {
     if (!this.stale && !document.hidden && gap > CONFIG.lossMs && now - this.lastResult <= 1000) {
       this.recoveryUntil = now + CONFIG.lossMs;
       // 间断前的数字与拇指确认计时不能跨过这段停顿。
-      this.numbers.reset(); this.thumb.reset(); this.observation.reset();
+      this.numbers.reset(); this.thumb.interrupt(); this.observation.reset();
     }
   }
   private freeze() {
