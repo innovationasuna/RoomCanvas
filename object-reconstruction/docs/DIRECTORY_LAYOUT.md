@@ -25,7 +25,7 @@ object-reconstruction/
 └── data/example/       示例照片（不在仓库内，见下）
 ```
 
-示例照片、蒙版和上游的效果演示体积大，不放在 git 里，是 `object-example-data` release 的附件。需要时下载并解压到 `data/`（私有仓库需先 `gh auth login`）：
+示例照片、蒙版和上游的效果演示体积大，不放在 git 里，是 `object-example-data` release 的附件。需要时下载并解压到 `data/`（`gh` 需先用 `gh auth login` 登录）：
 
 ```bash
 gh release download object-example-data -R innovationasuna/RoomCanvas -p object-example-data.zip -D /tmp
