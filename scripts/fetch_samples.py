@@ -9,9 +9,9 @@ python3 scripts/fetch_samples.py --check        # only report; exit 1 if a model
 samples/models.json lists each model: where it goes, the release tag and asset, its size and sha256.
 A model the room cache (runs/room-cache/, see serve.py) already holds, same size and sha256, is linked from
 there instead of downloaded (a hard link, or a copy across file systems); --cache <dir> looks elsewhere.
-The repository is private, so the download needs a login: the gh CLI when it is logged in (gh auth login),
-otherwise a token in GH_TOKEN or GITHUB_TOKEN. A download replaces Room.glb only after its size and sha256
-match, so an interrupted or wrong one never does. Standard library only.
+This script downloads with a login: the gh CLI when it is logged in (gh auth login), otherwise a token in
+GH_TOKEN or GITHUB_TOKEN; in a browser the assets need no account. A download replaces Room.glb only after
+its size and sha256 match, so an interrupted or wrong one never does. Standard library only.
 """
 import argparse
 import hashlib
@@ -172,7 +172,7 @@ def fetch_one(repo, entry, root, ways, missing_only=False):
 
 
 def advice(repo, entries):
-    lines = ['The sample models are release assets of a private repository. Either run `gh auth login` (or set GH_TOKEN),',
+    lines = ['The sample models are GitHub release assets. Either run `gh auth login` (or set GH_TOKEN),',
              'then python3 scripts/fetch_samples.py, or download each file in a browser and save it under the name on the right:']
     return '\n'.join(lines + [f'  https://github.com/{repo}/releases/download/{entry["tag"]}/{entry["asset"]}  ->  {entry["path"]}'
                               for entry in entries])

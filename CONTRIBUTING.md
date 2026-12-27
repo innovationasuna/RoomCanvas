@@ -10,7 +10,7 @@
    # 网页（Node 24、Python 3，不用装依赖）
    node --test 'web/editor/tests/*.mjs' 'web/scripts/test_*.mjs' 'web/mobile/tests/*.mjs'
    python3 -m unittest discover -s web/scripts
-   python3 scripts/fetch_samples.py   # 示例房间的模型在 sample-rooms release，已有的不重复下载；私有仓库先 gh auth login
+   python3 scripts/fetch_samples.py   # 示例房间的模型在 sample-rooms release，已有的不重复下载；自动下载需先 gh auth login
    node web/scripts/check_room.mjs --scene-dir samples/room3
    # 房间重建（在 room-reconstruction/ 下）
    uv run ruff check . && uv run pytest -n auto

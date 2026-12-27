@@ -26,7 +26,7 @@ python3 web/scripts/serve.py --ssh '<SSH 主机>'
 
 ### 示例房间的模型
 
-启动后会后台下载缺少的模型。打开房间时若提示缺模型，可登录有仓库读取权限的 GitHub 账号，再按终端给出的路径获取并刷新。只取办公室可运行以下命令。
+启动后会后台下载缺少的模型。打开房间时若提示缺模型，可按终端给出的链接和路径手动下载后刷新，不需要 GitHub 账号。用脚本自动下载需先运行 `gh auth login` 或设置 `GH_TOKEN`。只取办公室可运行以下命令。
 
 ```bash
 python3 scripts/fetch_samples.py office
